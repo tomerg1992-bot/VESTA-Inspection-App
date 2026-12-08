@@ -141,6 +141,9 @@
   #upload-bar .ub-msg button{margin-left:8px;background:#fff;color:#24220f;border:none;border-radius:6px;padding:3px 10px;font-weight:800;font-size:11.5px;}
   .export-row .desc .chk{font-size:11.5px;font-weight:800;color:var(--navy);background:#f2ede0;border-radius:6px;padding:5px 8px;margin-bottom:5px;line-height:1.35;}
   .export-row img.zoomable{cursor:zoom-in;}
+  .apt-head{position:sticky;top:0;z-index:5;background:var(--navy);color:#fff;font-weight:800;font-size:14px;padding:9px 14px;border-radius:10px;margin:16px 0 10px;display:flex;justify-content:space-between;align-items:center;box-shadow:0 3px 8px rgba(0,0,0,0.12);}
+  .apt-head:first-child{margin-top:0;}
+  .apt-head .n{font-size:11.5px;font-weight:700;background:rgba(255,255,255,0.2);border-radius:20px;padding:2px 9px;}
   .photo-preview img.zoomable{cursor:zoom-in;}
   .photo-viewer{position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,0.92);display:none;flex-direction:column;align-items:center;justify-content:center;}
   .photo-viewer.open{display:flex;}
@@ -226,7 +229,7 @@
   <div class="screen" id="screen-resolve-form">
     <div class="brand-header">
       <div class="brand-row">
-        <button type="button" class="back-icon" onclick="showScreen('screen-resolve-list')">←</button>
+        <button type="button" class="back-icon" onclick="backToResolveList()">←</button>
         <div class="brand-text"><div class="app-name">Resolve issue</div></div>
       </div>
       <div class="app-sub" id="resolve-form-bld-name"></div>
@@ -394,7 +397,7 @@
 const MONDAY_TOKEN = "eyJhbGciOiJIUzI1NiJ9.eyJ0aWQiOjYzODAzNTMwOSwiYWFpIjoxMSwidWlkIjo2OTQ3MzQxMCwiaWFkIjoiMjAyNi0wMy0yNlQwOTozMDoyNC4wMDBaIiwicGVyIjoibWU6d3JpdGUiLCJhY3RpZCI6MjQyNDkyOTMsInJnbiI6ImV1YzEifQ.lRfb3yhcBlKPl1sz71YP8M39uIwl_103FQwW5-fhE60";
 const MONDAY_FILE_RELAY = 'https://little-poetry-f71b.tomerg1992.workers.dev/';
 const WORKER_INSPECTION_SUBMIT_URL = 'https://little-poetry-f71b.tomerg1992.workers.dev/inspection-submit';
-const APP_VERSION = "2026-11-12.3";
+const APP_VERSION = "2026-12-08.1";
 
 const BOARD_REPAIRS = 5103597278;
 const BOARD_PROJECTS = 1667314838;
@@ -484,11 +487,22 @@ let inspectionItems = [];       // flattened checklist: {key, section, text, sta
 let inspectionPhotoTargetKey = null; // which item's hidden file input click is currently "for"
 
 /* ============ SCREEN NAV / TOAST ============ */
-function showScreen(id){
+let lastNavAt = 0;
+function showScreen(id, scrollY){
   document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
   document.getElementById(id).classList.add('active');
-  window.scrollTo(0,0);
+  window.scrollTo(0, scrollY || 0);
+  lastNavAt = Date.now();
 }
+// A second tap on "back" right after a screen change (screens load a moment
+// late, so people tap twice) would hit the NEXT screen's back arrow and throw
+// you two levels up. Ignore back taps for a short moment after any navigation.
+document.addEventListener('click', e => {
+  if(e.target.closest && e.target.closest('.back-icon') && Date.now() - lastNavAt < 700){
+    e.stopImmediatePropagation();
+    e.preventDefault();
+  }
+}, true);
 let toastTimer=null;
 function toast(msg, durationMs){
   let el = document.getElementById('toast-el');
@@ -1040,23 +1054,47 @@ function descriptionHtml(description){
   if(!m) return escapeHtml(description);
   return `<div class="chk">📋 ${escapeHtml(m[1])} — ${escapeHtml(m[2])}</div>${escapeHtml(m[3])}`;
 }
+// Open issues are grouped per apartment/area (issues reported from different
+// phones arrive in no useful order): apartments in natural order (2 before 10),
+// and within an apartment oldest report first.
 function renderResolveList(){
   const list = document.getElementById('resolve-list');
   document.getElementById('resolve-empty-note').style.display = resolveItems.length===0 ? 'block' : 'none';
-  list.innerHTML = resolveItems.map(it=>`
+  const groups = new Map();
+  for(const it of resolveItems){
+    const key = (it.location || '').trim() || 'No location';
+    if(!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(it);
+  }
+  const keys = [...groups.keys()].sort((a,b)=>{
+    if(a==='No location') return 1;
+    if(b==='No location') return -1;
+    return a.localeCompare(b, undefined, {numeric:true, sensitivity:'base'});
+  });
+  list.innerHTML = keys.map(k=>{
+    const items = groups.get(k).slice().sort((a,b)=> new Date(a.createdAt) - new Date(b.createdAt));
+    return `<div class="apt-head"><span>${escapeHtml(k)}</span><span class="n">${items.length} open</span></div>` +
+      items.map(it=>`
     <div class="export-row" style="cursor:pointer;" onclick="openResolveForm('${it.id}')">
       ${it.photoUrl ? `<img src="${it.photoUrl}">` : ''}
       <div class="body">
-        <div class="cat">${escapeHtml(it.location)} — ${escapeHtml(it.category)}</div>
+        <div class="cat">${escapeHtml(it.category)}</div>
         <div class="meta">${escapeHtml(it.reportedBy)} · ${new Date(it.createdAt).toLocaleDateString()}</div>
         <div class="desc">${descriptionHtml(it.description)}</div>
       </div>
-    </div>
-  `).join('');
+    </div>`).join('');
+  }).join('');
+}
+// Remember where in the list you were, so coming back (Back or after Done)
+// lands on the same apartment instead of the top of a long list.
+let resolveListScrollY = 0;
+function backToResolveList(){
+  showScreen('screen-resolve-list', resolveListScrollY);
 }
 function openResolveForm(itemId){
   resolvingItem = resolveItems.find(it=>String(it.id)===String(itemId));
   if(!resolvingItem) return;
+  resolveListScrollY = window.scrollY || window.pageYOffset || 0;
   resolvePhotoFile = null;
   resolvePhotoPreviewUrl = null;
   document.getElementById('resolve-form-bld-name').textContent = currentBuilding.name;
@@ -1169,7 +1207,7 @@ async function submitResolution(){
     resolveItems = resolveItems.filter(it=>String(it.id)!==String(resolvingItem.id));
     resolvingItem = null;
     renderResolveList();
-    showScreen('screen-resolve-list');
+    backToResolveList();
   }catch(e){
     toast('Failed to submit resolution: ' + e.message, 8000);
   }
