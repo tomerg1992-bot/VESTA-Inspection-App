@@ -127,6 +127,23 @@
   .insp-item .why{color:var(--red);font-size:12.5px;font-weight:800;margin-top:8px;}
   .insp-item .prev{font-size:12px;color:var(--gray);margin:-2px 0 9px;font-weight:700;line-height:1.35;}
   .insp-section-count.bad{color:var(--red);font-weight:800;}
+  input[type=date]{width:100%;padding:13px;font-size:16px;border:1.5px solid var(--border);border-radius:10px;background:#fff;color:var(--dark);font-family:inherit;}
+  .ho-card{border:1.5px solid var(--border);border-radius:14px;padding:14px;margin-bottom:16px;background:#fff;}
+  .ho-title{font-weight:800;font-size:16px;color:var(--dark);}
+  .ho-mail{font-size:12.5px;color:var(--gray);margin:2px 0 6px;word-break:break-all;}
+  .ho-sec{font-size:12px;font-weight:800;color:var(--navy);text-transform:uppercase;letter-spacing:.3px;margin:14px 0 4px;display:flex;justify-content:space-between;align-items:center;}
+  .ho-link{background:none;border:none;color:var(--navy);font-size:12px;font-weight:700;text-decoration:underline;text-transform:none;}
+  .ho-bld{font-weight:800;font-size:13px;color:var(--gray);margin:10px 0 2px;}
+  .ho-apt{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid #f0ece0;}
+  label.ho-chk{display:flex;align-items:center;gap:10px;margin:0;text-transform:none;letter-spacing:0;font-size:15px;font-weight:700;color:var(--dark);flex:1;padding:6px 0;}
+  label.ho-chk input{width:22px;height:22px;flex:none;}
+  .ho-apt input[type=date]{width:auto;padding:8px;font-size:14px;}
+  .ho-sent{font-size:11.5px;color:var(--gray);text-align:right;}
+  .insp-banner.so-warn{background:#fff1f1;border-color:#f3b4bd;color:#8a1c2b;}
+  .sig-wrap{position:relative;border:1.5px dashed #b9b196;border-radius:12px;background:#fff;overflow:hidden;}
+  .sig-wrap canvas{width:100%;height:150px;display:block;touch-action:none;cursor:crosshair;}
+  .sig-wrap::before{content:"✕";position:absolute;left:12px;bottom:34px;color:#b9b196;font-size:16px;pointer-events:none;}
+  .sig-clear{position:absolute;top:6px;right:8px;background:#f2ede0;border:none;color:var(--navy);font-size:12px;font-weight:700;border-radius:8px;padding:5px 10px;}
   .insp-banner{background:#fff7e0;border:1.5px solid #f0d98a;border-radius:12px;padding:12px 14px;font-size:13.5px;margin-bottom:14px;line-height:1.45;}
   .name-missing{border-color:var(--red)!important;background:#fff6f7;}
   #insp-stats u{color:var(--blue);cursor:pointer;font-weight:800;}
@@ -187,6 +204,7 @@
       <button type="button" class="btn btn-primary" onclick="startReportMode()">🛠️ Report an Issue</button>
       <button type="button" class="btn btn-secondary" onclick="startResolveMode()">✅ Resolve an Open Issue</button>
       <button type="button" class="btn btn-secondary" onclick="startInspectMode()">🔍 Apartment Inspection</button>
+      <button type="button" class="btn btn-secondary" onclick="openHandover()">📄 Handover to Contractor</button>
       <p class="footer-note" id="app-version-note"></p>
     </div>
   </div>
@@ -309,6 +327,99 @@
     </div>
   </div>
 
+  <!-- ============ HANDOVER: approve one apartment ============ -->
+  <div class="screen" id="screen-approve">
+    <div class="brand-header">
+      <div class="brand-row">
+        <button type="button" class="back-icon" onclick="showScreen('screen-insp-choice')">←</button>
+        <div class="brand-text"><div class="app-name" id="ap-apt-name"></div></div>
+      </div>
+      <div class="app-sub" id="ap-bld-name"></div>
+    </div>
+    <div class="screen-pad">
+      <div class="insp-banner" id="ap-summary"></div>
+      <div class="insp-banner so-warn" id="ap-warning" style="display:none;"></div>
+      <div class="insp-banner" id="ap-existing" style="display:none;"></div>
+
+      <label>Handover date</label>
+      <input type="date" id="ap-date">
+      <p class="sub" style="margin:6px 0 0;font-size:12.5px;">The date of the handover — it does not have to be today. You can change it later.</p>
+
+      <label>Approved by</label>
+      <input type="text" id="ap-by" placeholder="Full name">
+
+      <div class="error-text" id="ap-error"></div>
+      <button type="button" class="btn btn-primary" id="ap-btn" onclick="approveApartment()">Approve for handover</button>
+      <p class="sub" style="margin-top:14px;font-size:12.5px;">This only marks the apartment as ready. The report to the contractor is prepared from the main menu → “Handover to Contractor”, where you choose which apartments to include.</p>
+    </div>
+  </div>
+
+  <!-- ============ HANDOVER: choose apartments per contractor ============ -->
+  <div class="screen" id="screen-handover">
+    <div class="brand-header">
+      <div class="brand-row">
+        <button type="button" class="back-icon" onclick="showScreen('screen-home')">←</button>
+        <div class="brand-text"><div class="app-name">Handover to Contractor</div></div>
+      </div>
+      <div class="app-sub">Choose the apartments for one report</div>
+    </div>
+    <div class="screen-pad">
+      <input type="file" accept="application/pdf,image/*" id="ho-signed-input" style="display:none;" onchange="hoSignedPicked(this)">
+      <div id="ho-body"></div>
+    </div>
+  </div>
+
+  <!-- ============ HANDOVER: build the report ============ -->
+  <div class="screen" id="screen-ho-pkg">
+    <div class="brand-header">
+      <div class="brand-row">
+        <button type="button" class="back-icon" onclick="showScreen('screen-handover')">←</button>
+        <div class="brand-text"><div class="app-name">Handover report</div></div>
+      </div>
+      <div class="app-sub">One report, one signature per side</div>
+    </div>
+    <div class="screen-pad">
+      <div class="insp-banner" id="ho-pkg-summary"></div>
+      <div class="insp-banner so-warn" id="ho-pkg-warn" style="display:none;"></div>
+
+      <label>Contractor</label>
+      <select id="ho-contractor-pick" style="display:none;margin-bottom:8px;" onchange="hoPickContractor()"></select>
+      <input type="text" id="ho-contractor-name" placeholder="Contractor name">
+      <label>Contractor email</label>
+      <input type="text" id="ho-email" inputmode="email" autocapitalize="off" placeholder="name@company.com">
+      <label>Report date</label>
+      <input type="date" id="ho-report-date">
+
+      <label>Note for the contractor (optional)</label>
+      <textarea id="ho-note" placeholder="Building condition, anything important to mention — appears in the report and in the email text"></textarea>
+
+      <label>Inspector name</label>
+      <input type="text" id="ho-inspector" placeholder="Full name">
+      <label>Inspector signature</label>
+      <div class="sig-wrap"><canvas id="sig-inspector"></canvas><button type="button" class="sig-clear" onclick="clearSigPad('sig-inspector')">Clear</button></div>
+
+      <label>Contractor signature</label>
+      <select id="ho-sign-mode" onchange="hoSignModeChanged()">
+        <option value="later">Leave blank — the contractor signs later</option>
+        <option value="now">The contractor signs now, on this screen</option>
+      </select>
+      <div id="ho-contractor-sig" style="display:none;margin-top:10px;">
+        <div class="sig-wrap"><canvas id="sig-contractor"></canvas><button type="button" class="sig-clear" onclick="clearSigPad('sig-contractor')">Clear</button></div>
+      </div>
+
+      <div class="error-text" id="ho-error"></div>
+      <button type="button" class="btn btn-primary" id="ho-create-btn" onclick="createHandoverReport()">Create handover report (PDF)</button>
+      <div id="ho-result" style="display:none;">
+        <div class="insp-banner" style="margin-top:16px;" id="ho-result-text"></div>
+        <button type="button" class="btn btn-primary" onclick="shareHandover()">Send by email / share…</button>
+        <button type="button" class="btn btn-secondary" onclick="downloadHandover()">Download PDF</button>
+        <button type="button" class="btn btn-ghost" onclick="mailtoHandover()">Open an email draft (attach the PDF yourself)</button>
+        <button type="button" class="btn btn-secondary" id="ho-save-btn" onclick="saveHandoverToMonday()">Save to Monday</button>
+        <p class="sub" id="ho-save-status" style="margin-top:10px;font-size:12.5px;"></p>
+      </div>
+    </div>
+  </div>
+
   <!-- ============ APARTMENT INSPECTION: done ============ -->
   <div class="screen" id="screen-inspection-done">
     <div class="brand-header">
@@ -397,7 +508,7 @@
 const MONDAY_TOKEN = "eyJhbGciOiJIUzI1NiJ9.eyJ0aWQiOjYzODAzNTMwOSwiYWFpIjoxMSwidWlkIjo2OTQ3MzQxMCwiaWFkIjoiMjAyNi0wMy0yNlQwOTozMDoyNC4wMDBaIiwicGVyIjoibWU6d3JpdGUiLCJhY3RpZCI6MjQyNDkyOTMsInJnbiI6ImV1YzEifQ.lRfb3yhcBlKPl1sz71YP8M39uIwl_103FQwW5-fhE60";
 const MONDAY_FILE_RELAY = 'https://little-poetry-f71b.tomerg1992.workers.dev/';
 const WORKER_INSPECTION_SUBMIT_URL = 'https://little-poetry-f71b.tomerg1992.workers.dev/inspection-submit';
-const APP_VERSION = "2026-12-08.1";
+const APP_VERSION = "2026-12-09.1";
 
 const BOARD_REPAIRS = 5103597278;
 const BOARD_PROJECTS = 1667314838;
@@ -1467,10 +1578,12 @@ async function checkPreviousInspection(){
   if(repairs) parts.push(`<b>${repairs}</b> open repair${repairs===1?'':'s'}`);
   if(unchecked) parts.push(`<b>${unchecked}</b> item${unchecked===1?'':'s'} not checked`);
   const summary = parts.length ? parts.join(' · ') : 'everything was approved';
+  const allClear = (repairs+unchecked) === 0;
   setChoice(`
     <div class="insp-banner">Last inspected <b>${escapeHtml(snap.date || '—')}</b>${snap.by ? ' by ' + escapeHtml(snap.by) : ''}: ${summary}.</div>
     ${(repairs+unchecked) ? `<button type="button" class="btn btn-primary" onclick="beginReinspection()">Re-inspect only those ${repairs+unchecked} item${repairs+unchecked===1?'':'s'}</button>` : ''}
-    <button type="button" class="btn ${(repairs+unchecked)?'btn-ghost':'btn-primary'}" onclick="beginFullInspection()">Start a new full inspection</button>
+    ${allClear ? `<button type="button" class="btn btn-primary" onclick="openApprove()">✅ Approve for handover</button>` : ''}
+    <button type="button" class="btn ${allClear?'btn-ghost':((repairs+unchecked)?'btn-ghost':'btn-primary')}" onclick="beginFullInspection()">Start a new full inspection</button>
     <p class="sub" style="margin-top:14px;font-size:12.5px;">A new full inspection starts the whole checklist again. Repair tickets from the previous inspection stay open on Monday — use re-inspection to update those instead.</p>`);
 }
 function beginFullInspection(){
@@ -1540,6 +1653,714 @@ async function linkLegacyTickets(aptId, repairRows){
     const allRowsOfCat = repairRows.filter(i => i.category === cat);
     if(rows.length === 1 && allRowsOfCat.length === 1 && open.length === 1) rows[0].prevTicketId = open[0].id;
   }
+}
+
+/* ---------- handover: per-apartment approval, then one consolidated report per contractor ---------- */
+const PDF_LIB_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js';
+let _pdfLibPromise = null;
+function loadPdfLib(){
+  if(window.PDFLib) return Promise.resolve();
+  if(_pdfLibPromise) return _pdfLibPromise;
+  _pdfLibPromise = new Promise((resolve, reject)=>{
+    const s = document.createElement('script');
+    s.src = PDF_LIB_URL;
+    s.onload = () => resolve();
+    s.onerror = () => { _pdfLibPromise = null; reject(new Error('Could not load the PDF tool — check your connection and try again.')); };
+    document.head.appendChild(s);
+  });
+  return _pdfLibPromise;
+}
+
+/* signature pads */
+const sigDrawn = {};
+function initSigPad(id){
+  const c = document.getElementById(id);
+  const r = c.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  c.width = Math.max(1, Math.round(r.width * dpr));
+  c.height = Math.max(1, Math.round(r.height * dpr));
+  const ctx = c.getContext('2d');
+  ctx.scale(dpr, dpr);
+  ctx.lineWidth = 2.4; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#111'; ctx.fillStyle = '#111';
+  sigDrawn[id] = false;
+  if(c._sigBound) return;
+  c._sigBound = true;
+  let drawing = false, last = null;
+  const pos = e => {
+    const b = c.getBoundingClientRect();
+    const d = window.devicePixelRatio || 1;
+    return { x: (e.clientX - b.left) * (c.width / d) / b.width, y: (e.clientY - b.top) * (c.height / d) / b.height };
+  };
+  c.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    try{ c.setPointerCapture(e.pointerId); }catch(_){}
+    drawing = true; last = pos(e);
+    const x = c.getContext('2d');
+    x.beginPath(); x.arc(last.x, last.y, 1.2, 0, Math.PI*2); x.fill();
+    sigDrawn[id] = true;
+  });
+  c.addEventListener('pointermove', e => {
+    if(!drawing) return;
+    e.preventDefault();
+    const p = pos(e), x = c.getContext('2d');
+    x.beginPath(); x.moveTo(last.x, last.y); x.lineTo(p.x, p.y); x.stroke();
+    last = p;
+  });
+  const stop = () => { drawing = false; };
+  c.addEventListener('pointerup', stop);
+  c.addEventListener('pointercancel', stop);
+  c.addEventListener('pointerleave', stop);
+}
+function clearSigPad(id){
+  const c = document.getElementById(id);
+  const x = c.getContext('2d');
+  x.save(); x.setTransform(1,0,0,1,0,0); x.clearRect(0,0,c.width,c.height); x.restore();
+  sigDrawn[id] = false;
+}
+function sigPadBytes(id){
+  return new Promise(res => document.getElementById(id).toBlob(b => b.arrayBuffer().then(buf => res(new Uint8Array(buf))), 'image/png'));
+}
+
+/* Handover state lives on APARTMENTS DATABASE (one set of columns per apartment):
+   Handover Status (Approved -> Sent -> Signed), Handover Date (editable), Approved By,
+   Sent To, and the Handover Report file (the PDF as sent / signed). */
+const HO_COL = { status:'color_mm9wawsv', date:'date_mm9wwkts', by:'text_mm9wfwm5', sentTo:'text_mm9w85r9', report:'file_mm9w75hw' };
+const SUPPLIER_EMAIL_COL = 'email__1';
+const FILE_UPLOAD_QUERY = `mutation ($file: File!, $item_id: ID!, $column_id: String!) {
+  add_file_to_column (item_id: $item_id, column_id: $column_id, file: $file) { id }
+}`;
+const isoToday = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); };
+const fmtDate = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); return m ? `${m[3]}/${m[2]}/${m[1]}` : (iso || ''); };
+const unitOf = name => { const p = String(name||'').split(/\s*-\s*/); return p.length > 1 ? p.slice(1).join('-').trim() : String(name||''); };
+const natCmp = (a, b) => String(a).localeCompare(String(b), undefined, {numeric:true});
+function setAptColumns(aptId, values){
+  return mondayApi(`mutation($boardId:ID!, $itemId:ID!, $columnValues:JSON!){
+    change_multiple_column_values(board_id:$boardId, item_id:$itemId, column_values:$columnValues){ id }
+  }`, { boardId: BOARD_APARTMENTS, itemId: String(aptId), columnValues: JSON.stringify(values) });
+}
+
+// Apartments that still have a not-Done repair ticket on Monday (one scan of the
+// REPAIRS board): Map aptId -> count. A "clear" apartment must not have any.
+async function openTicketApartments(){
+  const map = new Map();
+  let cursor = null;
+  do{
+    const data = await mondayApi(`query($cursor:String){ boards(ids:[${BOARD_REPAIRS}]){ items_page(limit:100, cursor:$cursor){ cursor items{ id group{ id } column_values(ids:["${REPAIR_COL.apartmentRecord}","${REPAIR_COL.status}"]){ id ... on BoardRelationValue{ linked_item_ids } ... on StatusValue{ label } } } } } }`, {cursor});
+    const page = data.boards[0].items_page;
+    for(const t of page.items){
+      if(t.group && (t.group.id === REPAIRS_EXPORTS_GROUP || t.group.id === REPAIRS_CONTROLS_GROUP)) continue;
+      const cv = {}; for(const c of t.column_values) cv[c.id] = c;
+      if(((cv[REPAIR_COL.status]||{}).label || '') === 'Done') continue;
+      for(const id of ((cv[REPAIR_COL.apartmentRecord]||{}).linked_item_ids || []).map(String)) map.set(id, (map.get(id)||0) + 1);
+    }
+    cursor = page.cursor;
+  }while(cursor);
+  return map;
+}
+async function fetchSnapshotsByIds(ids){
+  const out = new Map();
+  for(let i = 0; i < ids.length; i += 40){
+    const data = await mondayApi(`query($ids:[ID!]){ items(ids:$ids){ id column_values(ids:["long_text_mm7cfjm","date_mm7cbjxx","text_mm7cc9ma"]){ id text } } }`, {ids: ids.slice(i, i+40).map(String)});
+    for(const it of data.items){
+      const cv = {}; for(const c of it.column_values) cv[c.id] = c.text || '';
+      const rows = cv['long_text_mm7cfjm'] ? decodeSnapshot(cv['long_text_mm7cfjm']) : null;
+      out.set(String(it.id), rows ? {rows, date: cv['date_mm7cbjxx'], by: cv['text_mm7cc9ma']} : null);
+    }
+  }
+  return out;
+}
+
+/* ---------- step 1: approve one apartment for handover ---------- */
+let approveExisting = '';
+async function openApprove(){
+  const snap = window._pendingSnapshot;
+  if(!snap || !inspectionApartment) return;
+  const err = document.getElementById('ap-error'); err.textContent = '';
+  const warn = document.getElementById('ap-warning'); warn.style.display = 'none';
+  const note = document.getElementById('ap-existing'); note.style.display = 'none';
+  const btn = document.getElementById('ap-btn'); btn.disabled = false; btn.textContent = 'Approve for handover';
+  document.getElementById('ap-apt-name').textContent = inspectionApartment.name;
+  document.getElementById('ap-bld-name').textContent = currentBuilding.name;
+  const total = snap.rows.length, na = snap.rows.filter(r => r.status === 'na').length;
+  document.getElementById('ap-summary').innerHTML = `Last inspected <b>${escapeHtml(snap.date || '—')}</b>${snap.by ? ' by ' + escapeHtml(snap.by) : ''}: <b>${total - na}</b> checklist item${total-na===1?'':'s'} approved${na ? `, <b>${na}</b> not applicable` : ''}, no open repairs.`;
+  document.getElementById('ap-date').value = isoToday();
+  let who = '';
+  try{ who = localStorage.getItem('repairs_inspector_name') || ''; }catch(e){}
+  document.getElementById('ap-by').value = who;
+  approveExisting = '';
+  showScreen('screen-approve');
+  try{
+    const data = await mondayApi(`query($ids:[ID!]){ items(ids:$ids){ column_values(ids:["${HO_COL.status}","${HO_COL.date}","${HO_COL.sentTo}"]){ id text } } }`, {ids:[String(inspectionApartment.id)]});
+    const cv = {}; for(const c of ((data.items[0]||{}).column_values||[])) cv[c.id] = c.text || '';
+    approveExisting = cv[HO_COL.status] || '';
+    if(cv[HO_COL.date]) document.getElementById('ap-date').value = cv[HO_COL.date];
+    if(approveExisting){
+      note.innerHTML = `This apartment is already marked <b>${escapeHtml(approveExisting)}</b>${cv[HO_COL.sentTo] ? ' (' + escapeHtml(cv[HO_COL.sentTo]) + ')' : ''}.` + (approveExisting === 'Approved' ? ' You can change the handover date below.' : ' Only the handover date can be changed here.');
+      note.style.display = 'block';
+      if(approveExisting !== 'Approved') btn.textContent = 'Save handover date';
+      else btn.textContent = 'Save changes';
+    }
+  }catch(e){}
+  try{
+    const open = await openTicketApartments();
+    const n = open.get(String(inspectionApartment.id)) || 0;
+    if(n > 0){
+      warn.innerHTML = `⚠️ This apartment still has <b>${n}</b> open repair ticket${n===1?'':'s'} on Monday. Close them (or re-inspect) before approving.`;
+      warn.style.display = 'block';
+    }
+    window._approveOpenTickets = n;
+  }catch(e){
+    window._approveOpenTickets = null;
+    warn.innerHTML = '⚠️ Could not check Monday for open repair tickets — make sure none are open before approving.';
+    warn.style.display = 'block';
+  }
+}
+async function approveApartment(){
+  const err = document.getElementById('ap-error');
+  const iso = document.getElementById('ap-date').value;
+  const who = document.getElementById('ap-by').value.trim();
+  if(!iso){ err.textContent = 'Choose the handover date.'; return; }
+  if(!who && (!approveExisting || approveExisting === 'Approved')){ err.textContent = 'Enter your name.'; return; }
+  if(window._approveOpenTickets > 0 && !confirm(`${window._approveOpenTickets} repair ticket(s) are still open for this apartment on Monday. Approve anyway?`)) return;
+  err.textContent = '';
+  try{ if(who) localStorage.setItem('repairs_inspector_name', who); }catch(e){}
+  const btn = document.getElementById('ap-btn');
+  btn.disabled = true; btn.textContent = 'Saving…';
+  try{
+    const values = { [HO_COL.date]: {date: iso} };
+    if(!approveExisting || approveExisting === 'Approved'){
+      values[HO_COL.status] = {label: 'Approved'};
+      values[HO_COL.by] = who;
+    }
+    await setAptColumns(inspectionApartment.id, values);
+    toast('Saved. The apartment is ready for the handover report.', 4500);
+    showScreen('screen-insp-choice');
+    checkPreviousInspection();
+  }catch(e){
+    err.textContent = 'Could not save: ' + e.message;
+    btn.disabled = false; btn.textContent = 'Approve for handover';
+  }
+}
+
+/* ---------- step 2: pick approved apartments per contractor ---------- */
+let hoGroups = [];          // [{contractors:[{id,name,email}], apts:[{id,name,unit,status,date,by,sentTo,buildingName}]}]
+let hoSel = new Set();
+let hoPkg = null;           // {group, apts}
+let hoResult = null;        // {blob, fileName, included, signedNow, name, email, subject, body}
+let hoSignedTarget = [];
+async function loadContractorMap(){
+  // projectKey -> {name, contractors:[{id,name,email}]}
+  const data = await mondayApi(`query{ boards(ids:[${BOARD_PROJECTS}]){ groups(ids:${JSON.stringify(PROJECT_GROUPS)}){ items_page(limit:200){ items{ id name column_values(ids:["${PROJECT_COL.contractor}"]){ id ... on BoardRelationValue{ linked_item_ids } } } } } } }`);
+  const projects = [];
+  const supplierIds = new Set();
+  for(const g of data.boards[0].groups) for(const it of g.items_page.items){
+    const ids = (((it.column_values||[])[0]||{}).linked_item_ids || []).map(String);
+    ids.forEach(i => supplierIds.add(i));
+    projects.push({name: it.name, ids});
+  }
+  const suppliers = new Map();
+  const list = [...supplierIds];
+  for(let i = 0; i < list.length; i += 50){
+    const d = await mondayApi(`query($ids:[ID!]){ items(ids:$ids){ id name column_values(ids:["${SUPPLIER_EMAIL_COL}"]){ id text } } }`, {ids: list.slice(i, i+50)});
+    for(const s of d.items) suppliers.set(String(s.id), {id: String(s.id), name: s.name, email: (((s.column_values||[])[0]||{}).text || '').trim()});
+  }
+  const map = new Map();
+  for(const p of projects) map.set(projectKeyOf(p.name), {name: p.name, contractors: p.ids.map(i => suppliers.get(i)).filter(Boolean)});
+  return map;
+}
+async function openHandover(){
+  showScreen('screen-handover');
+  const body = document.getElementById('ho-body');
+  body.innerHTML = '<div class="center-box" style="padding:40px 0;"><div class="spinner"></div></div>';
+  try{
+    const [cmap, apts] = await Promise.all([loadContractorMap(), (async () => {
+      const out = [];
+      let cursor = null;
+      do{
+        const data = await mondayApi(`query($cursor:String){ boards(ids:[${BOARD_APARTMENTS}]){ items_page(limit:500, cursor:$cursor){ cursor items{ id name column_values(ids:["${HO_COL.status}","${HO_COL.date}","${HO_COL.by}","${HO_COL.sentTo}"]){ id text } } } } }`, {cursor});
+        const page = data.boards[0].items_page;
+        for(const it of page.items){
+          const cv = {}; for(const c of it.column_values) cv[c.id] = c.text || '';
+          const st = cv[HO_COL.status];
+          if(st === 'Approved' || st === 'Sent') out.push({id: String(it.id), name: it.name, unit: unitOf(it.name), status: st, date: cv[HO_COL.date] || '', by: cv[HO_COL.by] || '', sentTo: cv[HO_COL.sentTo] || '', key: projectKeyOf(it.name)});
+        }
+        cursor = page.cursor;
+      }while(cursor);
+      return out;
+    })()]);
+    const groups = new Map();
+    for(const a of apts){
+      const proj = cmap.get(a.key);
+      a.buildingName = proj ? proj.name : a.key;
+      const cons = proj ? proj.contractors : [];
+      const gk = cons.length ? cons.map(c => c.id).sort().join('+') : 'none';
+      if(!groups.has(gk)) groups.set(gk, {contractors: cons, apts: []});
+      groups.get(gk).apts.push(a);
+    }
+    hoGroups = [...groups.values()];
+    hoGroups.sort((x, y) => (x.contractors.length ? 0 : 1) - (y.contractors.length ? 0 : 1) || natCmp(x.contractors.map(c=>c.name).join('/'), y.contractors.map(c=>c.name).join('/')));
+    for(const g of hoGroups) g.apts.sort((p, q) => natCmp(p.buildingName, q.buildingName) || natCmp(p.unit, q.unit));
+    hoSel = new Set();
+    hoRender();
+  }catch(e){
+    body.innerHTML = `<div class="insp-banner so-warn">Could not load: ${escapeHtml(e.message)}</div><button type="button" class="btn btn-secondary" onclick="openHandover()">Try again</button>`;
+  }
+}
+function hoAptRows(list, withDate){
+  let html = '', lastB = null;
+  for(const a of list){
+    if(a.buildingName !== lastB){ html += `<div class="ho-bld">${escapeHtml(a.buildingName)}</div>`; lastB = a.buildingName; }
+    html += `<div class="ho-apt"><label class="ho-chk"><input type="checkbox" ${hoSel.has(a.id)?'checked':''} onchange="hoToggle('${a.id}', this.checked)"><span>${escapeHtml(a.unit)}</span></label>` +
+      (withDate ? `<input type="date" value="${escapeHtml(a.date)}" onchange="hoSetDate('${a.id}', this.value)">` : `<span class="ho-sent">${escapeHtml(a.sentTo)}</span>`) + `</div>`;
+  }
+  return html;
+}
+function hoRender(){
+  const body = document.getElementById('ho-body');
+  if(!hoGroups.length){
+    body.innerHTML = '<p class="sub">No apartments are approved for handover yet. After the second inspection, open the apartment and tap “Approve for handover”.</p>';
+    return;
+  }
+  body.innerHTML = hoGroups.map((g, gi) => {
+    const ready = g.apts.filter(a => a.status === 'Approved'), sent = g.apts.filter(a => a.status === 'Sent');
+    const nr = ready.filter(a => hoSel.has(a.id)).length, ns = sent.filter(a => hoSel.has(a.id)).length;
+    const who = g.contractors.length ? g.contractors.map(c => c.name).join(' / ') : 'No contractor linked';
+    const mails = g.contractors.map(c => c.email).filter(Boolean).join(', ');
+    return `<div class="ho-card">
+      <div class="ho-title">${escapeHtml(who)}</div>
+      <div class="ho-mail">${mails ? escapeHtml(mails) : (g.contractors.length ? 'No email on file' : 'You will enter the contractor and email manually')}</div>
+      ${ready.length ? `<div class="ho-sec">Ready to send (${ready.length}) <button type="button" class="ho-link" onclick="hoSelectAll(${gi}, 'Approved')">select all / none</button></div>${hoAptRows(ready, true)}
+        <button type="button" class="btn btn-primary" ${nr?'':'disabled'} onclick="hoPrepare(${gi})">Prepare report${nr ? ' (' + nr + ' apartment' + (nr===1?'':'s') + ')' : ''}</button>` : ''}
+      ${sent.length ? `<div class="ho-sec">Sent — awaiting signature (${sent.length}) <button type="button" class="ho-link" onclick="hoSelectAll(${gi}, 'Sent')">select all / none</button></div>${hoAptRows(sent, false)}
+        <button type="button" class="btn btn-secondary" ${ns?'':'disabled'} onclick="hoAttachSigned(${gi})">Attach the signed copy${ns ? ' (' + ns + ')' : ''}</button>` : ''}
+    </div>`;
+  }).join('');
+}
+function hoToggle(id, on){ if(on) hoSel.add(id); else hoSel.delete(id); hoRender(); }
+function hoSelectAll(gi, status){
+  const list = hoGroups[gi].apts.filter(a => a.status === status);
+  const allOn = list.every(a => hoSel.has(a.id));
+  for(const a of list){ if(allOn) hoSel.delete(a.id); else hoSel.add(a.id); }
+  hoRender();
+}
+async function hoSetDate(id, iso){
+  const a = hoGroups.flatMap(g => g.apts).find(x => x.id === id);
+  if(!a || !iso) return;
+  try{ await setAptColumns(id, {[HO_COL.date]: {date: iso}}); a.date = iso; toast('Handover date saved.'); }
+  catch(e){ toast('Could not save the date: ' + e.message, 6000); }
+}
+
+/* ---------- step 3: one report for the chosen apartments ---------- */
+function hoPrepare(gi){
+  const g = hoGroups[gi];
+  const apts = g.apts.filter(a => a.status === 'Approved' && hoSel.has(a.id));
+  if(!apts.length) return;
+  const missing = apts.filter(a => !a.date);
+  if(missing.length){ toast('Set the handover date for: ' + missing.map(a => a.unit).join(', '), 6000); return; }
+  hoPkg = {group: g, apts};
+  hoResult = null;
+  const blds = [...new Set(apts.map(a => a.buildingName))];
+  document.getElementById('ho-pkg-summary').innerHTML = `<b>${apts.length}</b> apartment${apts.length===1?'':'s'} · ${blds.map(escapeHtml).join(', ')}`;
+  document.getElementById('ho-pkg-warn').style.display = 'none';
+  document.getElementById('ho-error').textContent = '';
+  document.getElementById('ho-result').style.display = 'none';
+  document.getElementById('ho-create-btn').style.display = 'block';
+  document.getElementById('ho-create-btn').disabled = false;
+  const pick = document.getElementById('ho-contractor-pick');
+  if(g.contractors.length > 1){
+    pick.innerHTML = g.contractors.map((c, i) => `<option value="${i}">${escapeHtml(c.name)}</option>`).join('');
+    pick.style.display = 'block';
+  }else pick.style.display = 'none';
+  const c0 = g.contractors[0];
+  document.getElementById('ho-contractor-name').value = c0 ? c0.name : '';
+  document.getElementById('ho-email').value = c0 ? c0.email : '';
+  document.getElementById('ho-report-date').value = isoToday();
+  document.getElementById('ho-note').value = '';
+  let who = '';
+  try{ who = localStorage.getItem('repairs_inspector_name') || ''; }catch(e){}
+  document.getElementById('ho-inspector').value = who;
+  document.getElementById('ho-sign-mode').value = 'later';
+  document.getElementById('ho-contractor-sig').style.display = 'none';
+  showScreen('screen-ho-pkg');
+  requestAnimationFrame(() => initSigPad('sig-inspector'));
+  loadPdfLib().catch(()=>{});
+}
+function hoPickContractor(){
+  const c = hoPkg.group.contractors[Number(document.getElementById('ho-contractor-pick').value)];
+  if(!c) return;
+  document.getElementById('ho-contractor-name').value = c.name;
+  document.getElementById('ho-email').value = c.email;
+}
+function hoSignModeChanged(){
+  const now = document.getElementById('ho-sign-mode').value === 'now';
+  document.getElementById('ho-contractor-sig').style.display = now ? 'block' : 'none';
+  if(now) requestAnimationFrame(() => initSigPad('sig-contractor'));
+}
+async function createHandoverReport(){
+  const err = document.getElementById('ho-error');
+  const inspector = document.getElementById('ho-inspector').value.trim();
+  const cname = document.getElementById('ho-contractor-name').value.trim();
+  const email = document.getElementById('ho-email').value.trim();
+  const reportIso = document.getElementById('ho-report-date').value;
+  const note = document.getElementById('ho-note').value.trim();
+  const signNow = document.getElementById('ho-sign-mode').value === 'now';
+  if(!cname){ err.textContent = 'Enter the contractor name.'; return; }
+  if(!reportIso){ err.textContent = 'Choose the report date.'; return; }
+  if(!inspector){ err.textContent = 'Enter the inspector name.'; return; }
+  if(!sigDrawn['sig-inspector']){ err.textContent = 'The inspector needs to sign.'; return; }
+  if(signNow && !sigDrawn['sig-contractor']){ err.textContent = 'The contractor needs to sign (or choose “leave blank”).'; return; }
+  err.textContent = '';
+  try{ localStorage.setItem('repairs_inspector_name', inspector); }catch(e){}
+  const btn = document.getElementById('ho-create-btn');
+  btn.disabled = true; btn.textContent = 'Checking the apartments…';
+  const warn = document.getElementById('ho-pkg-warn');
+  try{
+    await loadPdfLib();
+    // Re-check each apartment against Monday right now: the report says "all approved".
+    const snaps = await fetchSnapshotsByIds(hoPkg.apts.map(a => a.id));
+    const open = await openTicketApartments();
+    const included = [], excluded = [];
+    for(const a of hoPkg.apts){
+      const s = snaps.get(a.id);
+      const bad = !s ? 'no inspection data' :
+        s.rows.some(r => r.status === 'repair') ? 'has open repairs' :
+        s.rows.some(r => r.status === 'unchecked') ? 'has items not checked' :
+        open.get(a.id) ? 'has open repair tickets' : null;
+      if(bad) excluded.push(a.unit + ' (' + bad + ')'); else included.push({...a, snap: s});
+    }
+    if(excluded.length){
+      warn.innerHTML = `⚠️ Left out of the report: <b>${excluded.map(escapeHtml).join(', ')}</b>.`;
+      warn.style.display = 'block';
+      if(!included.length){ err.textContent = 'None of the selected apartments are clear any more.'; btn.disabled = false; btn.textContent = 'Create handover report (PDF)'; return; }
+      if(!confirm('These apartments are not clear any more and will be left out: ' + excluded.join(', ') + '. Continue with the other ' + included.length + '?')){ btn.disabled = false; btn.textContent = 'Create handover report (PDF)'; return; }
+    }
+    btn.textContent = 'Creating report…';
+    const bytes = await buildHandoverPdf({
+      contractor: cname, dateStr: fmtDate(reportIso), inspector, note, apts: included,
+      sigInspector: await sigPadBytes('sig-inspector'),
+      sigContractor: signNow ? await sigPadBytes('sig-contractor') : null
+    });
+    const blds = [...new Set(included.map(a => a.buildingName))];
+    const safe = s => (String(s).replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '') || 'report');
+    const fileName = `Handover-${blds.length === 1 ? safe(blds[0]) : safe(cname)}-${reportIso}.pdf`;
+    const subject = `Handover report - ${blds.length <= 2 ? blds.join(' / ') : blds.length + ' buildings'} - ${fmtDate(reportIso)}`;
+    const lines = [`Hello ${cname},`, '', `Attached is the handover report for ${included.length} apartment${included.length===1?'':'s'} (${blds.join(', ')}).`, signNow ? 'It has been signed by both parties.' : 'Please review, sign and send it back to us.'];
+    if(note) lines.push('', 'Note: ' + note);
+    lines.push('', 'Best regards,', inspector, 'VESTA');
+    hoResult = { blob: new Blob([bytes], {type:'application/pdf'}), fileName, included, signedNow: signNow, name: cname, email, subject, body: lines.join('\n') };
+    btn.style.display = 'none';
+    document.getElementById('ho-result-text').innerHTML = `✅ Report ready — <b>${included.length}</b> apartment${included.length===1?'':'s'}. ` + (signNow ? 'Signed by both sides.' : 'The contractor’s signature is left blank.');
+    document.getElementById('ho-save-btn').textContent = signNow ? 'Save to Monday (mark as Signed)' : 'I sent it — save to Monday (mark as Sent)';
+    document.getElementById('ho-save-status').textContent = '';
+    document.getElementById('ho-save-btn').disabled = false;
+    document.getElementById('ho-result').style.display = 'block';
+    toast('Report created.');
+  }catch(e){
+    err.textContent = 'Could not create the report: ' + e.message;
+  }
+  btn.disabled = false; btn.textContent = 'Create handover report (PDF)';
+}
+async function shareHandover(){
+  if(!hoResult) return;
+  const file = new File([hoResult.blob], hoResult.fileName, {type:'application/pdf'});
+  if(hoResult.email && navigator.clipboard) navigator.clipboard.writeText(hoResult.email).then(() => toast('Email address copied — paste it in “To”.', 5000)).catch(()=>{});
+  if(navigator.canShare && navigator.canShare({files:[file]})){
+    try{ await navigator.share({files:[file], title: hoResult.subject, text: hoResult.body}); }
+    catch(e){ if(e.name !== 'AbortError') toast('Sharing failed: ' + e.message + ' — use Download instead.', 6000); }
+  }else toast('Sharing files is not supported here — use Download PDF.', 5000);
+}
+function mailtoHandover(){
+  if(!hoResult) return;
+  location.href = 'mailto:' + encodeURIComponent(hoResult.email || '') + '?subject=' + encodeURIComponent(hoResult.subject) + '&body=' + encodeURIComponent(hoResult.body);
+}
+function downloadHandover(){
+  if(!hoResult) return;
+  const url = URL.createObjectURL(hoResult.blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = hoResult.fileName;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+async function saveHandoverToMonday(){
+  if(!hoResult) return;
+  const btn = document.getElementById('ho-save-btn'), st = document.getElementById('ho-save-status');
+  btn.disabled = true;
+  const label = hoResult.signedNow ? 'Signed' : 'Sent';
+  const sentTo = `${hoResult.name}${hoResult.email ? ' <' + hoResult.email + '>' : ''} - ${fmtDate(isoToday())}`;
+  const file = new File([hoResult.blob], hoResult.fileName, {type:'application/pdf'});
+  const failed = [];
+  let done = 0;
+  for(const a of hoResult.included){
+    if(a.saved){ done++; continue; }
+    st.textContent = `Saving ${done + 1} of ${hoResult.included.length}…`;
+    try{
+      await mondayFileUpload(FILE_UPLOAD_QUERY, a.id, HO_COL.report, file);
+      await setAptColumns(a.id, {[HO_COL.status]: {label}, [HO_COL.sentTo]: sentTo});
+      a.saved = true; done++;
+    }catch(e){ failed.push(a.unit + ': ' + e.message); }
+  }
+  if(failed.length){
+    st.textContent = `Saved ${done}, failed ${failed.length}: ${failed.join(' | ')}`;
+    btn.disabled = false; btn.textContent = 'Retry the failed ones';
+    return;
+  }
+  st.textContent = '';
+  toast(`Saved — ${done} apartment${done===1?'':'s'} marked ${label}.`, 5000);
+  openHandover();
+}
+function hoAttachSigned(gi){
+  hoSignedTarget = hoGroups[gi].apts.filter(a => a.status === 'Sent' && hoSel.has(a.id));
+  if(hoSignedTarget.length) document.getElementById('ho-signed-input').click();
+}
+async function hoSignedPicked(input){
+  const f = input.files && input.files[0];
+  input.value = '';
+  if(!f || !hoSignedTarget.length) return;
+  if(!confirm(`Attach “${f.name}” to ${hoSignedTarget.length} apartment${hoSignedTarget.length===1?'':'s'} and mark them Signed?`)) return;
+  const body = document.getElementById('ho-body');
+  body.innerHTML = '<div class="center-box" style="padding:40px 0;"><div class="spinner"></div><p class="sub" id="ho-progress" style="margin-top:14px;"></p></div>';
+  const failed = [];
+  let n = 0;
+  for(const a of hoSignedTarget){
+    document.getElementById('ho-progress').textContent = `Saving ${++n} of ${hoSignedTarget.length}…`;
+    try{
+      await mondayFileUpload(FILE_UPLOAD_QUERY, a.id, HO_COL.report, f);
+      await setAptColumns(a.id, {[HO_COL.status]: {label: 'Signed'}});
+    }catch(e){ failed.push(a.unit); }
+  }
+  toast(failed.length ? 'Failed for: ' + failed.join(', ') : 'Marked as Signed.', failed.length ? 8000 : 4000);
+  openHandover();
+}
+
+/* PDF layout (A4). Static labels and the English checklist use Helvetica; typed
+   names (building, apartment, people) may be Greek, so anything outside Latin-1
+   is drawn from a canvas as an image instead. */
+const isLatin = s => /^[ -~ -ÿ]*$/.test(s);
+async function buildHandoverPdf(d){
+  const { PDFDocument, StandardFonts, rgb } = PDFLib;
+  const doc = await PDFDocument.create();
+  const reg = await doc.embedFont(StandardFonts.Helvetica);
+  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const W = 595.28, H = 841.89, M = 40, FOOT = 46;
+  const ink = rgb(0.1,0.1,0.1), gray = rgb(0.45,0.45,0.42), green = rgb(0.0,0.62,0.35), navy = rgb(0.24,0.23,0.13);
+  const imgCache = new Map();
+  async function textImg(text, size, isBold){
+    const key = text + '|' + size + '|' + (isBold?1:0);
+    if(imgCache.has(key)) return imgCache.get(key);
+    const k = 3, c = document.createElement('canvas'), x = c.getContext('2d');
+    const font = `${isBold?'700 ':''}${size*k}px "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`;
+    x.font = font;
+    const w = Math.ceil(x.measureText(text).width) + 4;
+    c.width = w; c.height = Math.ceil(size*k*1.4);
+    x.font = font; x.fillStyle = '#1a1a1a'; x.textBaseline = 'alphabetic';
+    x.fillText(text, 2, size*k*1.05);
+    const bytes = await new Promise(res => c.toBlob(b => b.arrayBuffer().then(buf => res(new Uint8Array(buf))), 'image/png'));
+    const img = await doc.embedPng(bytes);
+    const out = { img, w: w/k, h: c.height/k };
+    imgCache.set(key, out);
+    return out;
+  }
+  // Draw one line of text; returns its width. Shrinks to fit maxW.
+  async function T(page, text, x, y, o){
+    o = o || {};
+    const size = o.size || 10;
+    if(isLatin(text)){
+      const f = o.bold ? bold : reg;
+      let s = size;
+      if(o.maxW) while(s > 6 && f.widthOfTextAtSize(text, s) > o.maxW) s -= 0.5;
+      page.drawText(text, {x, y, size: s, font: f, color: o.color || ink});
+      return f.widthOfTextAtSize(text, s);
+    }
+    const t = await textImg(text, size, o.bold);
+    const sc = o.maxW && t.w > o.maxW ? o.maxW / t.w : 1;
+    page.drawImage(t.img, {x, y: y - 0.35*size*sc, width: t.w*sc, height: t.h*sc});
+    return t.w*sc;
+  }
+  // Wrap by words; works for any script by measuring through the same path T() draws with.
+  async function wrapAny(text, size, maxW){
+    const mctx = document.createElement('canvas').getContext('2d'); mctx.font = (size*3) + 'px "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+    const meas = async s => isLatin(s) ? reg.widthOfTextAtSize(s, size) : mctx.measureText(s).width / 3;
+    const words = String(text).split(/\s+/), lines = [];
+    let cur = '';
+    for(const w of words){
+      const test = cur ? cur + ' ' + w : w;
+      if(cur && await meas(test) > maxW){ lines.push(cur); cur = w; } else cur = test;
+    }
+    if(cur) lines.push(cur);
+    return lines;
+  }
+
+  const apts = d.apts;
+  const blds = [...new Set(apts.map(a => a.buildingName))];
+  let page, y;
+  const startPage = () => { page = doc.addPage([W, H]); y = H - M; };
+  const need = h => { if(y - h < M + FOOT) startPage(); };
+  startPage();
+
+  // ---- header ----
+  if(typeof LOGO_DATA_URI === 'string' && LOGO_DATA_URI.startsWith('data:image/png')){
+    try{
+      const logo = await doc.embedPng(LOGO_DATA_URI.split(',')[1]);
+      const lh = 38, lw = logo.width * lh / logo.height;
+      page.drawImage(logo, {x: M, y: y - lh, width: lw, height: lh});
+    }catch(e){}
+  }
+  const title = 'Handover Report';
+  page.drawText(title, {x: W - M - bold.widthOfTextAtSize(title, 17), y: y - 16, size: 17, font: bold, color: navy});
+  const sub = 'Apartment inspection - all items approved';
+  page.drawText(sub, {x: W - M - reg.widthOfTextAtSize(sub, 9.5), y: y - 30, size: 9.5, font: reg, color: gray});
+  y -= 56;
+  page.drawLine({start:{x:M,y}, end:{x:W-M,y}, thickness: 1.2, color: navy});
+  y -= 22;
+
+  // ---- key facts ----
+  const facts = [['Contractor', d.contractor, true], [blds.length === 1 ? 'Building' : 'Buildings', blds.length <= 2 ? blds.join('  /  ') : blds.length + ' buildings (listed below)', false], ['Apartments', String(apts.length), false], ['Report date', d.dateStr, true]];
+  for(const [label, value, big] of facts){
+    page.drawText(label.toUpperCase(), {x: M, y, size: 8, font: bold, color: gray});
+    await T(page, value, M + 105, y - (big?2:0), {size: big?14:11, bold: big, maxW: W - 2*M - 105});
+    y -= big ? 24 : 19;
+  }
+  y -= 4;
+
+  // ---- statement ----
+  const stmt = `All ${apts.length} apartment${apts.length===1?'':'s'} listed below were inspected, every applicable checklist item is approved, and there are no open repairs.`;
+  const stmtLines = await wrapAny(stmt, 10, W - 2*M - 20);
+  const boxH = stmtLines.length * 13 + 14;
+  page.drawRectangle({x: M, y: y - boxH + 4, width: W - 2*M, height: boxH, color: rgb(0.93,0.98,0.95), borderColor: green, borderWidth: 1});
+  let sy = y - 10;
+  for(const l of stmtLines){ page.drawText(l, {x: M + 10, y: sy, size: 10, font: reg, color: ink}); sy -= 13; }
+  y -= boxH + 14;
+
+  // ---- note ----
+  if(d.note){
+    const nl = [];
+    for(const para of d.note.split(/\r?\n/)) nl.push(...(para.trim() ? await wrapAny(para, 10, W - 2*M - 20) : ['']));
+    need(30);
+    page.drawText('NOTE', {x: M, y, size: 8, font: bold, color: gray});
+    y -= 14;
+    for(const l of nl){
+      need(14);
+      if(l) await T(page, l, M + 10, y, {size: 10, maxW: W - 2*M - 20});
+      y -= 13;
+    }
+    y -= 8;
+  }
+
+  // ---- apartments table ----
+  need(60);
+  page.drawText('Apartments included', {x: M, y, size: 13, font: bold, color: navy});
+  y -= 18;
+  const cx = [M + 6, M + 215, M + 320, W - M - 6];
+  const head = () => {
+    page.drawRectangle({x: M, y: y - 16, width: W - 2*M, height: 18, color: rgb(0.95,0.93,0.88)});
+    page.drawText('APARTMENT', {x: cx[0], y: y - 11, size: 8, font: bold, color: gray});
+    page.drawText('HANDOVER DATE', {x: cx[1], y: y - 11, size: 8, font: bold, color: gray});
+    page.drawText('LAST INSPECTION', {x: cx[2], y: y - 11, size: 8, font: bold, color: gray});
+    const r = 'ITEMS APPROVED'; page.drawText(r, {x: cx[3] - bold.widthOfTextAtSize(r, 8), y: y - 11, size: 8, font: bold, color: gray});
+    y -= 22;
+  };
+  head();
+  let lastB = null;
+  for(const a of apts){
+    if(blds.length > 1 && a.buildingName !== lastB){
+      need(40);
+      await T(page, a.buildingName, M + 6, y - 9, {size: 10, bold: true, color: navy, maxW: W - 2*M - 12});
+      y -= 17; lastB = a.buildingName;
+    }
+    const rows = a.snap.rows, total = rows.length, na = rows.filter(r => r.status === 'na');
+    const naLines = na.length ? await wrapAny('N/A: ' + na.map(r => r.section.replace(/^\d+\.\s*/, '') + ' - ' + r.text).join('; '), 8, W - 2*M - 24) : [];
+    const h = 16 + naLines.length * 10 + 3;
+    if(y - h < M + FOOT){ startPage(); head(); }
+    await T(page, blds.length > 1 ? a.unit : a.unit, cx[0], y - 10, {size: 10.5, bold: true, maxW: 200});
+    page.drawText(fmtDate(a.date), {x: cx[1], y: y - 10, size: 10, font: reg, color: ink});
+    page.drawText(fmtDate(a.snap.date) || '-', {x: cx[2], y: y - 10, size: 10, font: reg, color: ink});
+    const cnt = `${total - na.length} of ${total}`; page.drawText(cnt, {x: cx[3] - reg.widthOfTextAtSize(cnt, 10), y: y - 10, size: 10, font: reg, color: ink});
+    let ly = y - 20;
+    for(const l of naLines){ page.drawText(l, {x: M + 14, y: ly, size: 8, font: reg, color: gray}); ly -= 10; }
+    y -= h;
+    page.drawLine({start:{x:M,y:y+1}, end:{x:W-M,y:y+1}, thickness: 0.4, color: rgb(0.85,0.83,0.78)});
+  }
+  y -= 16;
+
+  // ---- checklist (once) ----
+  const seen = new Set(), order = [];
+  for(const a of [...apts].sort((p, q) => q.snap.rows.length - p.snap.rows.length)){
+    for(const r of a.snap.rows){ const k = r.section + '|' + r.text; if(!seen.has(k)){ seen.add(k); order.push(r); } }
+  }
+  const sections = [];
+  for(const r of order){
+    let s = sections.find(x => x.name === r.section);
+    if(!s){ s = {name: r.section, rows: []}; sections.push(s); }
+    s.rows.push(r);
+  }
+  need(50);
+  page.drawText('Checklist approved in every apartment above', {x: M, y, size: 13, font: bold, color: navy});
+  y -= 20;
+  const textW = W - 2*M - 34;
+  for(const sec of sections){
+    need(24 + 20);
+    page.drawRectangle({x: M, y: y - 17, width: W - 2*M, height: 18, color: rgb(0.95,0.93,0.88)});
+    page.drawText(sec.name, {x: M + 8, y: y - 12, size: 10.5, font: bold, color: navy});
+    y -= 26;
+    for(const r of sec.rows){
+      const lines = await wrapAny(r.text, 9.5, textW);
+      const h = lines.length * 12 + 5;
+      need(h);
+      page.drawRectangle({x: M + 6, y: y - 10, width: 11, height: 11, borderColor: green, borderWidth: 1});
+      page.drawLine({start:{x:M+8.2,y:y-5.2}, end:{x:M+10.8,y:y-8.2}, thickness: 1.6, color: green});
+      page.drawLine({start:{x:M+10.8,y:y-8.2}, end:{x:M+15.6,y:y-1.8}, thickness: 1.6, color: green});
+      let ly = y - 8.5;
+      for(const l of lines){ page.drawText(l, {x: M + 28, y: ly, size: 9.5, font: reg, color: ink}); ly -= 12; }
+      y -= h;
+    }
+    y -= 6;
+  }
+
+  // ---- signatures ----
+  const sigH = 175;
+  if(y - sigH < M + FOOT) startPage();
+  y -= 8;
+  page.drawLine({start:{x:M,y}, end:{x:W-M,y}, thickness: 1.2, color: navy});
+  y -= 20;
+  page.drawText('Acceptance & signatures', {x: M, y, size: 13, font: bold, color: navy});
+  y -= 16;
+  const ack = await wrapAny('By signing, both parties confirm that the apartments listed in this report were inspected and that every applicable checklist item is approved.', 9.5, W - 2*M);
+  for(const l of ack){ page.drawText(l, {x: M, y, size: 9.5, font: reg, color: gray}); y -= 12; }
+  y -= 8;
+  const colW = (W - 2*M - 30) / 2;
+  const cols = [
+    {x: M, role: 'Inspector (VESTA)', name: d.inspector, sig: d.sigInspector, date: d.dateStr},
+    {x: M + colW + 30, role: 'Contractor', name: d.contractor, sig: d.sigContractor, date: d.sigContractor ? d.dateStr : null}
+  ];
+  const sigTop = y;
+  for(const c of cols){
+    page.drawText(c.role.toUpperCase(), {x: c.x, y: sigTop, size: 8, font: bold, color: gray});
+    const bh = 72;
+    if(c.sig){
+      const img = await doc.embedPng(c.sig);
+      const sc = Math.min(colW / img.width, bh / img.height);
+      page.drawImage(img, {x: c.x, y: sigTop - 12 - img.height*sc, width: img.width*sc, height: img.height*sc});
+    }
+    const lineY = sigTop - 12 - bh;
+    page.drawLine({start:{x:c.x,y:lineY}, end:{x:c.x+colW,y:lineY}, thickness: 0.8, color: ink});
+    await T(page, c.name, c.x, lineY - 14, {size: 11, bold: true, maxW: colW});
+    if(c.date) page.drawText('Date: ' + c.date, {x: c.x, y: lineY - 28, size: 9.5, font: reg, color: gray});
+    else{
+      page.drawText('Date:', {x: c.x, y: lineY - 28, size: 9.5, font: reg, color: gray});
+      page.drawLine({start:{x:c.x+28,y:lineY-30}, end:{x:c.x+colW*0.6,y:lineY-30}, thickness: 0.6, color: gray});
+    }
+  }
+
+  // ---- footer on every page ----
+  const pages = doc.getPages();
+  for(let i = 0; i < pages.length; i++){
+    const p = pages[i];
+    await T(p, `Handover report  |  ${d.contractor}  |  ${d.dateStr}`, M, 26, {size: 8, maxW: W - 2*M - 80, color: gray});
+    const pg = `Page ${i+1} of ${pages.length}`;
+    p.drawText(pg, {x: W - M - reg.widthOfTextAtSize(pg, 8), y: 26, size: 8, font: reg, color: gray});
+  }
+  return await doc.save();
 }
 
 /* ---------- the checklist screen ---------- */
