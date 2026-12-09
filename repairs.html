@@ -509,7 +509,7 @@
 const MONDAY_TOKEN = "eyJhbGciOiJIUzI1NiJ9.eyJ0aWQiOjYzODAzNTMwOSwiYWFpIjoxMSwidWlkIjo2OTQ3MzQxMCwiaWFkIjoiMjAyNi0wMy0yNlQwOTozMDoyNC4wMDBaIiwicGVyIjoibWU6d3JpdGUiLCJhY3RpZCI6MjQyNDkyOTMsInJnbiI6ImV1YzEifQ.lRfb3yhcBlKPl1sz71YP8M39uIwl_103FQwW5-fhE60";
 const MONDAY_FILE_RELAY = 'https://little-poetry-f71b.tomerg1992.workers.dev/';
 const WORKER_INSPECTION_SUBMIT_URL = 'https://little-poetry-f71b.tomerg1992.workers.dev/inspection-submit';
-const APP_VERSION = "2026-12-09.2";
+const APP_VERSION = "2026-12-09.3";
 
 const BOARD_REPAIRS = 5103597278;
 const BOARD_PROJECTS = 1667314838;
@@ -1943,6 +1943,7 @@ function hoRender(){
       <div class="ho-title">${escapeHtml(who)}</div>
       <div class="ho-mail">${mails ? escapeHtml(mails) : (g.contractors.length ? 'No email on file' : 'You will enter the contractor and email manually')}</div>
       ${ready.length ? `<div class="ho-sec">Ready to send (${ready.length}) <button type="button" class="ho-link" onclick="hoSelectAll(${gi}, 'Approved')">select all / none</button></div>${hoAptRows(ready, true)}
+        <textarea style="min-height:64px;margin-top:12px;" placeholder="Note for this report (optional) — building condition, anything important to mention" oninput="hoGroups[${gi}].note = this.value">${escapeHtml(g.note || '')}</textarea>
         <button type="button" class="btn btn-primary" ${nr?'':'disabled'} onclick="hoPrepare(${gi})">Prepare report${nr ? ' (' + nr + ' apartment' + (nr===1?'':'s') + ')' : ''}</button>` : ''}
       ${sent.length ? `<div class="ho-sec">Sent — awaiting signature (${sent.length}) <button type="button" class="ho-link" onclick="hoSelectAll(${gi}, 'Sent')">select all / none</button></div>${hoAptRows(sent, false)}
         <button type="button" class="btn btn-secondary" ${ns?'':'disabled'} onclick="hoAttachSigned(${gi})">Attach the signed copy${ns ? ' (' + ns + ')' : ''}</button>` : ''}
@@ -1988,7 +1989,7 @@ function hoPrepare(gi){
   document.getElementById('ho-contractor-name').value = c0 ? c0.name : '';
   document.getElementById('ho-email').value = c0 ? c0.email : '';
   document.getElementById('ho-report-date').value = isoToday();
-  document.getElementById('ho-note').value = '';
+  document.getElementById('ho-note').value = g.note || '';
   let who = '';
   try{ who = localStorage.getItem('repairs_inspector_name') || ''; }catch(e){}
   document.getElementById('ho-inspector').value = who;
