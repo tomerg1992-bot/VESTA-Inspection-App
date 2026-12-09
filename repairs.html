@@ -128,6 +128,8 @@
   .insp-item .prev{font-size:12px;color:var(--gray);margin:-2px 0 9px;font-weight:700;line-height:1.35;}
   .insp-section-count.bad{color:var(--red);font-weight:800;}
   input[type=date]{width:100%;padding:13px;font-size:16px;border:1.5px solid var(--border);border-radius:10px;background:#fff;color:var(--dark);font-family:inherit;}
+  .list-card.ho-done{border-color:#7fcf9f;background:#f1faf4;}
+  .ho-badge{display:inline-block;margin-top:5px;font-size:12px;font-weight:800;color:#0b7a43;background:#d9f2e3;border-radius:20px;padding:3px 10px;}
   .ho-card{border:1.5px solid var(--border);border-radius:14px;padding:14px;margin-bottom:16px;background:#fff;}
   .ho-title{font-weight:800;font-size:16px;color:var(--dark);}
   .ho-mail{font-size:12.5px;color:var(--gray);margin:2px 0 6px;word-break:break-all;}
@@ -331,7 +333,7 @@
   <div class="screen" id="screen-approve">
     <div class="brand-header">
       <div class="brand-row">
-        <button type="button" class="back-icon" onclick="showScreen('screen-insp-choice')">←</button>
+        <button type="button" class="back-icon" onclick="showScreen(window._approveFromDone ? 'screen-inspection-done' : 'screen-insp-choice')">←</button>
         <div class="brand-text"><div class="app-name" id="ap-apt-name"></div></div>
       </div>
       <div class="app-sub" id="ap-bld-name"></div>
@@ -432,6 +434,7 @@
       <div class="icon">✅</div>
       <h1>Inspection submitted</h1>
       <p class="sub" id="insp-done-sub"></p>
+      <div id="insp-done-approve" style="width:100%;"></div>
       <button type="button" class="btn btn-primary" onclick="showScreen('screen-units')">Inspect another apartment</button>
       <button type="button" class="btn btn-ghost" onclick="showScreen('screen-buildings')">Different building</button>
     </div>
@@ -509,7 +512,7 @@
 const MONDAY_TOKEN = "eyJhbGciOiJIUzI1NiJ9.eyJ0aWQiOjYzODAzNTMwOSwiYWFpIjoxMSwidWlkIjo2OTQ3MzQxMCwiaWFkIjoiMjAyNi0wMy0yNlQwOTozMDoyNC4wMDBaIiwicGVyIjoibWU6d3JpdGUiLCJhY3RpZCI6MjQyNDkyOTMsInJnbiI6ImV1YzEifQ.lRfb3yhcBlKPl1sz71YP8M39uIwl_103FQwW5-fhE60";
 const MONDAY_FILE_RELAY = 'https://little-poetry-f71b.tomerg1992.workers.dev/';
 const WORKER_INSPECTION_SUBMIT_URL = 'https://little-poetry-f71b.tomerg1992.workers.dev/inspection-submit';
-const APP_VERSION = "2026-12-09.3";
+const APP_VERSION = "2026-12-09.4";
 
 const BOARD_REPAIRS = 5103597278;
 const BOARD_PROJECTS = 1667314838;
@@ -789,8 +792,16 @@ async function selectBuilding(id){
     }catch(e){
       toast('Failed to load apartments: ' + e.message, 8000);
     }
+  }else if(isInspect){
+    // Handover marks may have changed on another phone: refresh quietly.
+    fetchAllApartments().then(list => { apartments = list; renderApartmentList(); }).catch(()=>{});
   }
   renderApartmentList();
+}
+const HANDOVER_BADGE = { Approved: '✅ Approved for handover', Sent: '📧 Sent to contractor', Signed: '🖋️ Handover signed' };
+function markApartmentHandover(aptId, status){
+  const a = apartments.find(x => String(x.id) === String(aptId));
+  if(a) a.handover = status;
 }
 
 /* ============ APARTMENTS ============ */
@@ -802,14 +813,14 @@ async function fetchAllApartments(){
       boards(ids:[${BOARD_APARTMENTS}]){
         items_page(limit:500, cursor:$cursor){
           cursor
-          items{ id name }
+          items{ id name column_values(ids:["color_mm9wawsv"]){ id text } }
         }
       }
     }`;
     const data = await mondayApi(q, {cursor});
     const page = data.boards[0].items_page;
     for(const it of page.items){
-      results.push({id: it.id, name: it.name, projectKey: projectKeyOf(it.name)});
+      results.push({id: it.id, name: it.name, projectKey: projectKeyOf(it.name), handover: (((it.column_values||[])[0]||{}).text || '')});
     }
     cursor = page.cursor;
   } while(cursor);
@@ -823,8 +834,9 @@ function renderApartmentList(){
   document.getElementById('apt-empty-note').style.display = inProject.length===0 ? 'block' : 'none';
   const filtered = (term ? inProject.filter(a=>a.name.toLowerCase().includes(term)) : inProject).slice(0,200);
   list.innerHTML = filtered.map(a=>`
-    <div class="list-card" onclick="${appMode==='inspect' ? `startInspectionForApartment('${a.id}', '${escapeHtml(a.name)}')` : `selectLocation('${escapeHtml(a.name)}', true)`}">
+    <div class="list-card${appMode==='inspect' && a.handover ? ' ho-done' : ''}" onclick="${appMode==='inspect' ? `startInspectionForApartment('${a.id}', '${escapeHtml(a.name)}')` : `selectLocation('${escapeHtml(a.name)}', true)`}">
       <div class="name">${escapeHtml(a.name)}</div>
+      ${appMode==='inspect' && a.handover ? `<div class="ho-badge">${HANDOVER_BADGE[a.handover] || escapeHtml(a.handover)}</div>` : ''}
     </div>
   `).join('');
 }
@@ -1580,10 +1592,21 @@ async function checkPreviousInspection(){
   if(unchecked) parts.push(`<b>${unchecked}</b> item${unchecked===1?'':'s'} not checked`);
   const summary = parts.length ? parts.join(' · ') : 'everything was approved';
   const allClear = (repairs+unchecked) === 0;
+  // Already released? Then there is nothing to approve again — show its state instead.
+  let ho = {status:'', date:''};
+  try{
+    const d = await mondayApi(`query($ids:[ID!]){ items(ids:$ids){ column_values(ids:["${HO_COL.status}","${HO_COL.date}"]){ id text } } }`, {ids:[String(inspectionApartment.id)]});
+    for(const c of ((d.items[0]||{}).column_values||[])){ if(c.id === HO_COL.status) ho.status = c.text || ''; if(c.id === HO_COL.date) ho.date = c.text || ''; }
+    markApartmentHandover(inspectionApartment.id, ho.status);
+  }catch(e){}
+  const hoBlock = ho.status
+    ? `<div class="insp-banner" style="background:#e9f8ef;border-color:#7fcf9f;">${HANDOVER_BADGE[ho.status] || escapeHtml(ho.status)}${ho.date ? ' — handover date <b>' + escapeHtml(fmtDate(ho.date)) + '</b>' : ''}.</div>
+       <button type="button" class="btn btn-ghost" onclick="openApprove()">Change the handover date</button>`
+    : `<button type="button" class="btn ${allClear?'btn-primary':'btn-secondary'}" onclick="openApprove()">✅ ${allClear ? 'Approve for handover' : 'Release for handover now (skip re-inspection)'}</button>`;
   setChoice(`
     <div class="insp-banner">Last inspected <b>${escapeHtml(snap.date || '—')}</b>${snap.by ? ' by ' + escapeHtml(snap.by) : ''}: ${summary}.</div>
     ${(repairs+unchecked) ? `<button type="button" class="btn btn-primary" onclick="beginReinspection()">Re-inspect only those ${repairs+unchecked} item${repairs+unchecked===1?'':'s'}</button>` : ''}
-    <button type="button" class="btn ${allClear?'btn-primary':'btn-secondary'}" onclick="openApprove()">✅ ${allClear ? 'Approve for handover' : 'Release for handover now (skip re-inspection)'}</button>
+    ${hoBlock}
     <button type="button" class="btn ${allClear?'btn-ghost':((repairs+unchecked)?'btn-ghost':'btn-primary')}" onclick="beginFullInspection()">Start a new full inspection</button>
     <p class="sub" style="margin-top:14px;font-size:12.5px;">A new full inspection starts the whole checklist again. Repair tickets from the previous inspection stay open on Monday — use re-inspection to update those instead.</p>`);
 }
@@ -1774,8 +1797,12 @@ async function fetchSnapshotsByIds(ids){
 
 /* ---------- step 1: approve one apartment for handover ---------- */
 let approveExisting = '';
-async function openApprove(){
-  const snap = window._pendingSnapshot;
+function renderDoneApprove(status, iso){
+  document.getElementById('insp-done-approve').innerHTML = `<div class="insp-banner" style="background:#e9f8ef;border-color:#7fcf9f;margin-top:16px;">${HANDOVER_BADGE[status] || escapeHtml(status)}${iso ? ' — handover date <b>' + escapeHtml(fmtDate(iso)) + '</b>' : ''}.</div>`;
+}
+async function openApprove(fromDone){
+  window._approveFromDone = fromDone === true;
+  const snap = window._approveFromDone ? window._submittedSnapshot : window._pendingSnapshot;
   if(!snap || !inspectionApartment) return;
   const err = document.getElementById('ap-error'); err.textContent = '';
   const warn = document.getElementById('ap-warning'); warn.style.display = 'none';
@@ -1813,6 +1840,7 @@ async function openApprove(){
       else btn.textContent = 'Save changes';
     }
   }catch(e){}
+  if(window._approveFromDone){ window._approveOpenTickets = 0; return; } // fixed tickets are still being closed in the background
   try{
     const open = await openTicketApartments();
     const n = open.get(String(inspectionApartment.id)) || 0;
@@ -1847,8 +1875,9 @@ async function approveApartment(){
     }
     await setAptColumns(inspectionApartment.id, values);
     toast('Saved. The apartment is ready for the handover report.', 4500);
-    showScreen('screen-insp-choice');
-    checkPreviousInspection();
+    markApartmentHandover(inspectionApartment.id, approveExisting || 'Approved');
+    if(window._approveFromDone){ renderDoneApprove(approveExisting || 'Approved', iso); showScreen('screen-inspection-done'); }
+    else{ showScreen('screen-insp-choice'); checkPreviousInspection(); }
   }catch(e){
     err.textContent = 'Could not save: ' + e.message;
     btn.disabled = false; btn.textContent = 'Approve for handover';
@@ -2111,6 +2140,7 @@ async function saveHandoverToMonday(){
       await mondayFileUpload(FILE_UPLOAD_QUERY, a.id, HO_COL.report, file);
       await setAptColumns(a.id, {[HO_COL.status]: {label}, [HO_COL.sentTo]: sentTo});
       a.saved = true; done++;
+      markApartmentHandover(a.id, label);
     }catch(e){ failed.push(a.unit + ': ' + e.message); }
   }
   if(failed.length){
@@ -2140,6 +2170,7 @@ async function hoSignedPicked(input){
     try{
       await mondayFileUpload(FILE_UPLOAD_QUERY, a.id, HO_COL.report, f);
       await setAptColumns(a.id, {[HO_COL.status]: {label: 'Signed'}});
+      markApartmentHandover(a.id, 'Signed');
     }catch(e){ failed.push(a.unit); }
   }
   toast(failed.length ? 'Failed for: ' + failed.join(', ') : 'Marked as Signed.', failed.length ? 8000 : 4000);
@@ -2628,6 +2659,13 @@ async function submitInspection(){
   if(repairCount) msg += ` ${repairCount} repair${repairCount===1?'':'s'} will be logged.`;
   if(closeCount) msg += ` ${closeCount} fixed ticket${closeCount===1?'':'s'} will be closed.`;
   document.getElementById('insp-done-sub').textContent = msg + ' You can start the next inspection right away.';
+  // Everything answered OK -> offer the handover approval right here (no need to go back and reopen the apartment).
+  const clear = items.every(i => i.status === 'approved' || i.status === 'na');
+  window._submittedSnapshot = { rows: items.map(i => ({section:i.section, text:i.text, status:i.status === 'na' ? 'na' : 'approved', resolved:false})), date: isoToday(), by: inspectorName };
+  const known = apartments.find(a => String(a.id) === String(job.aptId));
+  if(!clear) document.getElementById('insp-done-approve').innerHTML = '';
+  else if(known && known.handover) renderDoneApprove(known.handover, '');
+  else document.getElementById('insp-done-approve').innerHTML = `<button type="button" class="btn btn-secondary" onclick="openApprove(true)">✅ All clear — approve for handover now</button>`;
   showScreen('screen-inspection-done');
 }
 
