@@ -512,7 +512,7 @@
 const MONDAY_TOKEN = "eyJhbGciOiJIUzI1NiJ9.eyJ0aWQiOjYzODAzNTMwOSwiYWFpIjoxMSwidWlkIjo2OTQ3MzQxMCwiaWFkIjoiMjAyNi0wMy0yNlQwOTozMDoyNC4wMDBaIiwicGVyIjoibWU6d3JpdGUiLCJhY3RpZCI6MjQyNDkyOTMsInJnbiI6ImV1YzEifQ.lRfb3yhcBlKPl1sz71YP8M39uIwl_103FQwW5-fhE60";
 const MONDAY_FILE_RELAY = 'https://little-poetry-f71b.tomerg1992.workers.dev/';
 const WORKER_INSPECTION_SUBMIT_URL = 'https://little-poetry-f71b.tomerg1992.workers.dev/inspection-submit';
-const APP_VERSION = "2026-12-09.4";
+const APP_VERSION = "2026-12-09.5";
 
 const BOARD_REPAIRS = 5103597278;
 const BOARD_PROJECTS = 1667314838;
@@ -603,10 +603,11 @@ let inspectionPhotoTargetKey = null; // which item's hidden file input click is 
 
 /* ============ SCREEN NAV / TOAST ============ */
 let lastNavAt = 0;
+let unitsScrollY = 0; // where the apartment list was scrolled to when an apartment was opened
 function showScreen(id, scrollY){
   document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
   document.getElementById(id).classList.add('active');
-  window.scrollTo(0, scrollY || 0);
+  window.scrollTo(0, scrollY !== undefined ? scrollY : (id === 'screen-units' ? unitsScrollY : 0));
   lastNavAt = Date.now();
 }
 // A second tap on "back" right after a screen change (screens load a moment
@@ -784,6 +785,7 @@ async function selectBuilding(id){
   const isInspect = appMode === 'inspect';
   document.getElementById('common-areas-block').style.display = isInspect ? 'none' : 'block';
   document.getElementById('units-mode-sub').textContent = isInspect ? 'Select the apartment to inspect' : 'Select apartment or area';
+  unitsScrollY = 0;
   showScreen('screen-units');
   if(!apartmentsLoaded){
     try{
@@ -802,6 +804,8 @@ const HANDOVER_BADGE = { Approved: '✅ Approved for handover', Sent: '📧 Sent
 function markApartmentHandover(aptId, status){
   const a = apartments.find(x => String(x.id) === String(aptId));
   if(a) a.handover = status;
+  // keep the apartment list on screen up to date right away (it is hidden while you are inside an apartment)
+  if(currentBuilding && document.getElementById('apt-list')) renderApartmentList();
 }
 
 /* ============ APARTMENTS ============ */
@@ -834,7 +838,7 @@ function renderApartmentList(){
   document.getElementById('apt-empty-note').style.display = inProject.length===0 ? 'block' : 'none';
   const filtered = (term ? inProject.filter(a=>a.name.toLowerCase().includes(term)) : inProject).slice(0,200);
   list.innerHTML = filtered.map(a=>`
-    <div class="list-card${appMode==='inspect' && a.handover ? ' ho-done' : ''}" onclick="${appMode==='inspect' ? `startInspectionForApartment('${a.id}', '${escapeHtml(a.name)}')` : `selectLocation('${escapeHtml(a.name)}', true)`}">
+    <div class="list-card${appMode==='inspect' && a.handover ? ' ho-done' : ''}" onclick="unitsScrollY=window.scrollY;${appMode==='inspect' ? `startInspectionForApartment('${a.id}', '${escapeHtml(a.name)}')` : `selectLocation('${escapeHtml(a.name)}', true)`}">
       <div class="name">${escapeHtml(a.name)}</div>
       ${appMode==='inspect' && a.handover ? `<div class="ho-badge">${HANDOVER_BADGE[a.handover] || escapeHtml(a.handover)}</div>` : ''}
     </div>
@@ -842,7 +846,7 @@ function renderApartmentList(){
 }
 function renderCommonAreaChips(){
   document.getElementById('common-area-list').innerHTML = COMMON_AREAS.map(a=>`
-    <button type="button" class="area-chip" onclick="selectLocation('${escapeHtml(a)}', false)">${AREA_ICONS[a]||''} ${escapeHtml(a)}</button>
+    <button type="button" class="area-chip" onclick="unitsScrollY=window.scrollY;selectLocation('${escapeHtml(a)}', false)">${AREA_ICONS[a]||''} ${escapeHtml(a)}</button>
   `).join('');
 }
 function selectLocation(label, isApartment){
