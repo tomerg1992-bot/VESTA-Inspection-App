@@ -338,6 +338,7 @@
     </div>
     <div class="screen-pad">
       <div class="insp-banner" id="ap-summary"></div>
+      <div class="insp-banner so-warn" id="ap-override" style="display:none;"></div>
       <div class="insp-banner so-warn" id="ap-warning" style="display:none;"></div>
       <div class="insp-banner" id="ap-existing" style="display:none;"></div>
 
@@ -508,7 +509,7 @@
 const MONDAY_TOKEN = "eyJhbGciOiJIUzI1NiJ9.eyJ0aWQiOjYzODAzNTMwOSwiYWFpIjoxMSwidWlkIjo2OTQ3MzQxMCwiaWFkIjoiMjAyNi0wMy0yNlQwOTozMDoyNC4wMDBaIiwicGVyIjoibWU6d3JpdGUiLCJhY3RpZCI6MjQyNDkyOTMsInJnbiI6ImV1YzEifQ.lRfb3yhcBlKPl1sz71YP8M39uIwl_103FQwW5-fhE60";
 const MONDAY_FILE_RELAY = 'https://little-poetry-f71b.tomerg1992.workers.dev/';
 const WORKER_INSPECTION_SUBMIT_URL = 'https://little-poetry-f71b.tomerg1992.workers.dev/inspection-submit';
-const APP_VERSION = "2026-12-09.1";
+const APP_VERSION = "2026-12-09.2";
 
 const BOARD_REPAIRS = 5103597278;
 const BOARD_PROJECTS = 1667314838;
@@ -1582,7 +1583,7 @@ async function checkPreviousInspection(){
   setChoice(`
     <div class="insp-banner">Last inspected <b>${escapeHtml(snap.date || '—')}</b>${snap.by ? ' by ' + escapeHtml(snap.by) : ''}: ${summary}.</div>
     ${(repairs+unchecked) ? `<button type="button" class="btn btn-primary" onclick="beginReinspection()">Re-inspect only those ${repairs+unchecked} item${repairs+unchecked===1?'':'s'}</button>` : ''}
-    ${allClear ? `<button type="button" class="btn btn-primary" onclick="openApprove()">✅ Approve for handover</button>` : ''}
+    <button type="button" class="btn ${allClear?'btn-primary':'btn-secondary'}" onclick="openApprove()">✅ ${allClear ? 'Approve for handover' : 'Release for handover now (skip re-inspection)'}</button>
     <button type="button" class="btn ${allClear?'btn-ghost':((repairs+unchecked)?'btn-ghost':'btn-primary')}" onclick="beginFullInspection()">Start a new full inspection</button>
     <p class="sub" style="margin-top:14px;font-size:12.5px;">A new full inspection starts the whole checklist again. Repair tickets from the previous inspection stay open on Monday — use re-inspection to update those instead.</p>`);
 }
@@ -1783,7 +1784,17 @@ async function openApprove(){
   document.getElementById('ap-apt-name').textContent = inspectionApartment.name;
   document.getElementById('ap-bld-name').textContent = currentBuilding.name;
   const total = snap.rows.length, na = snap.rows.filter(r => r.status === 'na').length;
-  document.getElementById('ap-summary').innerHTML = `Last inspected <b>${escapeHtml(snap.date || '—')}</b>${snap.by ? ' by ' + escapeHtml(snap.by) : ''}: <b>${total - na}</b> checklist item${total-na===1?'':'s'} approved${na ? `, <b>${na}</b> not applicable` : ''}, no open repairs.`;
+  document.getElementById('ap-summary').innerHTML = `Last inspected <b>${escapeHtml(snap.date || '—')}</b>${snap.by ? ' by ' + escapeHtml(snap.by) : ''}: <b>${total - na}</b> checklist item${total-na===1?'':'s'} approved${na ? `, <b>${na}</b> not applicable` : ''}.`;
+  const nRep = snap.rows.filter(r => r.status === 'repair').length, nUnc = snap.rows.filter(r => r.status === 'unchecked').length;
+  window._approveOverride = nRep + nUnc;
+  const ov = document.getElementById('ap-override');
+  if(nRep + nUnc){
+    const bits = [];
+    if(nRep) bits.push(`<b>${nRep}</b> open repair${nRep===1?'':'s'}`);
+    if(nUnc) bits.push(`<b>${nUnc}</b> item${nUnc===1?'':'s'} not checked`);
+    ov.innerHTML = `⚠️ The last inspection still lists ${bits.join(' and ')}. By releasing this apartment you confirm ${nRep + nUnc === 1 ? 'it is' : 'they are'} fixed or fine, and the report will show every item as approved.`;
+    ov.style.display = 'block';
+  }else ov.style.display = 'none';
   document.getElementById('ap-date').value = isoToday();
   let who = '';
   try{ who = localStorage.getItem('repairs_inspector_name') || ''; }catch(e){}
@@ -1822,6 +1833,7 @@ async function approveApartment(){
   const who = document.getElementById('ap-by').value.trim();
   if(!iso){ err.textContent = 'Choose the handover date.'; return; }
   if(!who && (!approveExisting || approveExisting === 'Approved')){ err.textContent = 'Enter your name.'; return; }
+  if(window._approveOverride > 0 && (!approveExisting || approveExisting === 'Approved') && !confirm(`The last inspection still lists ${window._approveOverride} open/unchecked item(s). Release this apartment for handover anyway?`)) return;
   if(window._approveOpenTickets > 0 && !confirm(`${window._approveOpenTickets} repair ticket(s) are still open for this apartment on Monday. Approve anyway?`)) return;
   err.textContent = '';
   try{ if(who) localStorage.setItem('repairs_inspector_name', who); }catch(e){}
@@ -2023,11 +2035,11 @@ async function createHandoverReport(){
     const included = [], excluded = [];
     for(const a of hoPkg.apts){
       const s = snaps.get(a.id);
-      const bad = !s ? 'no inspection data' :
-        s.rows.some(r => r.status === 'repair') ? 'has open repairs' :
-        s.rows.some(r => r.status === 'unchecked') ? 'has items not checked' :
-        open.get(a.id) ? 'has open repair tickets' : null;
-      if(bad) excluded.push(a.unit + ' (' + bad + ')'); else included.push({...a, snap: s});
+      // Approving an apartment is the sign-off decision, so repair/not-checked rows left in
+      // the old snapshot are shown as approved. Only a live open ticket on Monday blocks it.
+      const bad = !s ? 'no inspection data' : open.get(a.id) ? 'has open repair tickets' : null;
+      if(bad) excluded.push(a.unit + ' (' + bad + ')');
+      else included.push({...a, snap: {...s, rows: s.rows.map(r => r.status === 'repair' ? {...r, status: 'approved', resolved: true} : r.status === 'unchecked' ? {...r, status: 'approved'} : r)}});
     }
     if(excluded.length){
       warn.innerHTML = `⚠️ Left out of the report: <b>${excluded.map(escapeHtml).join(', ')}</b>.`;
