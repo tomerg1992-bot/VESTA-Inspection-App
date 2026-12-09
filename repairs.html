@@ -512,7 +512,7 @@
 const MONDAY_TOKEN = "eyJhbGciOiJIUzI1NiJ9.eyJ0aWQiOjYzODAzNTMwOSwiYWFpIjoxMSwidWlkIjo2OTQ3MzQxMCwiaWFkIjoiMjAyNi0wMy0yNlQwOTozMDoyNC4wMDBaIiwicGVyIjoibWU6d3JpdGUiLCJhY3RpZCI6MjQyNDkyOTMsInJnbiI6ImV1YzEifQ.lRfb3yhcBlKPl1sz71YP8M39uIwl_103FQwW5-fhE60";
 const MONDAY_FILE_RELAY = 'https://little-poetry-f71b.tomerg1992.workers.dev/';
 const WORKER_INSPECTION_SUBMIT_URL = 'https://little-poetry-f71b.tomerg1992.workers.dev/inspection-submit';
-const APP_VERSION = "2026-12-09.5";
+const APP_VERSION = "2026-12-09.6";
 
 const BOARD_REPAIRS = 5103597278;
 const BOARD_PROJECTS = 1667314838;
@@ -1914,12 +1914,27 @@ async function loadContractorMap(){
   for(const p of projects) map.set(projectKeyOf(p.name), {name: p.name, contractors: p.ids.map(i => suppliers.get(i)).filter(Boolean)});
   return map;
 }
+// Inspected apartments that have not been approved yet (so they can be approved straight from the handover screen).
+async function fetchInspectedUnapproved(){
+  const frag = `cursor items{ id name column_values(ids:["${HO_COL.date}","date_mm7cbjxx","long_text_mm7cfjm"]){ id text } }`;
+  const out = [];
+  let cursor = null;
+  do{
+    const data = cursor
+      ? await mondayApi(`query($cursor:String!){ next_items_page(limit:200, cursor:$cursor){ ${frag} } }`, {cursor})
+      : await mondayApi(`query{ boards(ids:[${BOARD_APARTMENTS}]){ items_page(limit:200, query_params:{rules:[{column_id:"date_mm7cbjxx", compare_value:[], operator:is_not_empty},{column_id:"${HO_COL.status}", compare_value:[], operator:is_empty}]}){ ${frag} } } }`);
+    const page = cursor ? data.next_items_page : data.boards[0].items_page;
+    out.push(...page.items);
+    cursor = page.cursor;
+  }while(cursor);
+  return out;
+}
 async function openHandover(){
   showScreen('screen-handover');
   const body = document.getElementById('ho-body');
   body.innerHTML = '<div class="center-box" style="padding:40px 0;"><div class="spinner"></div></div>';
   try{
-    const [cmap, apts] = await Promise.all([loadContractorMap(), (async () => {
+    const [cmap, apts, pendingRaw, openMap] = await Promise.all([loadContractorMap(), (async () => {
       const out = [];
       let cursor = null;
       do{
@@ -1933,7 +1948,16 @@ async function openHandover(){
         cursor = page.cursor;
       }while(cursor);
       return out;
-    })()]);
+    })(), fetchInspectedUnapproved(), openTicketApartments().catch(() => null)]);
+    // Inspected but not approved: "ready" when nothing is left open (no unchecked items, no open tickets).
+    // Old snapshots keep listing repairs that were fixed later through Resolve, so open tickets on Monday decide.
+    for(const it of pendingRaw){
+      const cv = {}; for(const c of it.column_values) cv[c.id] = c.text || '';
+      const rows = cv['long_text_mm7cfjm'] ? decodeSnapshot(cv['long_text_mm7cfjm']) : null;
+      const openN = openMap ? (openMap.get(String(it.id)) || 0) : 0;
+      const reason = !rows ? 'no inspection data' : !openMap ? 'could not check open tickets' : openN ? openN + ' open issue' + (openN===1?'':'s') : rows.some(r => r.status === 'unchecked') ? 'items not checked' : '';
+      apts.push({id: String(it.id), name: it.name, unit: unitOf(it.name), status: 'Pending', date: cv[HO_COL.date] || isoToday(), by: '', sentTo: '', key: projectKeyOf(it.name), inspDate: cv['date_mm7cbjxx'], ready: !reason, reason});
+    }
     const groups = new Map();
     for(const a of apts){
       const proj = cmap.get(a.key);
@@ -1952,7 +1976,8 @@ async function openHandover(){
     body.innerHTML = `<div class="insp-banner so-warn">Could not load: ${escapeHtml(e.message)}</div><button type="button" class="btn btn-secondary" onclick="openHandover()">Try again</button>`;
   }
 }
-function hoAptRows(list, withDate){
+function hoAptRows(list, mode){
+  const withDate = mode !== 'sent';
   let html = '', lastB = null;
   for(const a of list){
     if(a.buildingName !== lastB){ html += `<div class="ho-bld">${escapeHtml(a.buildingName)}</div>`; lastB = a.buildingName; }
@@ -1963,12 +1988,19 @@ function hoAptRows(list, withDate){
 }
 function hoRender(){
   const body = document.getElementById('ho-body');
-  if(!hoGroups.length){
-    body.innerHTML = '<p class="sub">No apartments are approved for handover yet. After the second inspection, open the apartment and tap “Approve for handover”.</p>';
+  const pendAll = hoGroups.flatMap(g => g.apts).filter(a => a.status === 'Pending');
+  const blocked = pendAll.filter(a => !a.ready);
+  const shown = hoGroups.map((g, gi) => ({g, gi})).filter(({g}) => g.apts.some(a => a.status !== 'Pending' || a.ready));
+  const blockedHtml = blocked.length ? `<details class="ho-card"><summary style="font-weight:800;cursor:pointer;">Inspected, not ready yet (${blocked.length})</summary>
+      <p class="sub" style="margin:8px 0;font-size:12.5px;">These were inspected but still have open issues. Close them from “Resolve an Open Issue” (or re-inspect) and they will move up to “waiting for your approval”.</p>` +
+      [...new Set(blocked.map(a => a.buildingName))].sort(natCmp).map(b => `<div class="ho-bld">${escapeHtml(b)}</div><div style="font-size:13px;line-height:1.6;">${blocked.filter(a => a.buildingName === b).sort((p, q) => natCmp(p.unit, q.unit)).map(a => `<b>${escapeHtml(a.unit)}</b> <span style="color:var(--gray)">(${escapeHtml(a.reason)})</span>`).join(' · ')}</div>`).join('') + `</details>` : '';
+  if(!shown.length){
+    body.innerHTML = '<p class="sub">No apartments are waiting for a handover report. When an inspected apartment has no open issues left, it appears here for your approval.</p>' + blockedHtml;
     return;
   }
-  body.innerHTML = hoGroups.map((g, gi) => {
+  body.innerHTML = shown.map(({g, gi}) => {
     const ready = g.apts.filter(a => a.status === 'Approved'), sent = g.apts.filter(a => a.status === 'Sent');
+    const pend = g.apts.filter(a => a.status === 'Pending' && a.ready), npd = pend.filter(a => hoSel.has(a.id)).length;
     const nr = ready.filter(a => hoSel.has(a.id)).length, ns = sent.filter(a => hoSel.has(a.id)).length;
     const who = g.contractors.length ? g.contractors.map(c => c.name).join(' / ') : 'No contractor linked';
     const mails = g.contractors.map(c => c.email).filter(Boolean).join(', ');
@@ -1978,14 +2010,36 @@ function hoRender(){
       ${ready.length ? `<div class="ho-sec">Ready to send (${ready.length}) <button type="button" class="ho-link" onclick="hoSelectAll(${gi}, 'Approved')">select all / none</button></div>${hoAptRows(ready, true)}
         <textarea style="min-height:64px;margin-top:12px;" placeholder="Note for this report (optional) — building condition, anything important to mention" oninput="hoGroups[${gi}].note = this.value">${escapeHtml(g.note || '')}</textarea>
         <button type="button" class="btn btn-primary" ${nr?'':'disabled'} onclick="hoPrepare(${gi})">Prepare report${nr ? ' (' + nr + ' apartment' + (nr===1?'':'s') + ')' : ''}</button>` : ''}
-      ${sent.length ? `<div class="ho-sec">Sent — awaiting signature (${sent.length}) <button type="button" class="ho-link" onclick="hoSelectAll(${gi}, 'Sent')">select all / none</button></div>${hoAptRows(sent, false)}
+      ${pend.length ? `<div class="ho-sec">Inspected — waiting for your approval (${pend.length}) <button type="button" class="ho-link" onclick="hoSelectAll(${gi}, 'Pending')">select all / none</button></div>${hoAptRows(pend, 'pending')}
+        <button type="button" class="btn btn-secondary" ${npd?'':'disabled'} onclick="hoApprovePending(${gi})">Approve for handover${npd ? ' (' + npd + ')' : ''}</button>` : ''}
+      ${sent.length ? `<div class="ho-sec">Sent — awaiting signature (${sent.length}) <button type="button" class="ho-link" onclick="hoSelectAll(${gi}, 'Sent')">select all / none</button></div>${hoAptRows(sent, 'sent')}
         <button type="button" class="btn btn-secondary" ${ns?'':'disabled'} onclick="hoAttachSigned(${gi})">Attach the signed copy${ns ? ' (' + ns + ')' : ''}</button>` : ''}
     </div>`;
-  }).join('');
+  }).join('') + blockedHtml;
+}
+async function hoApprovePending(gi){
+  const list = hoGroups[gi].apts.filter(a => a.status === 'Pending' && a.ready && hoSel.has(a.id));
+  if(!list.length) return;
+  if(list.some(a => !a.date)){ toast('Set the handover date for each selected apartment.', 5000); return; }
+  let who = '';
+  try{ who = localStorage.getItem('repairs_inspector_name') || ''; }catch(e){}
+  if(!who) who = (prompt('Your name (shown as the approver):') || '').trim();
+  if(!who) return;
+  try{ localStorage.setItem('repairs_inspector_name', who); }catch(e){}
+  const failed = [];
+  for(const a of list){
+    try{
+      await setAptColumns(a.id, {[HO_COL.status]: {label: 'Approved'}, [HO_COL.date]: {date: a.date}, [HO_COL.by]: who});
+      a.status = 'Approved'; a.by = who; hoSel.delete(a.id);
+      markApartmentHandover(a.id, 'Approved');
+    }catch(e){ failed.push(a.unit); }
+  }
+  toast(failed.length ? 'Could not approve: ' + failed.join(', ') : 'Approved — now select them under “Ready to send”.', failed.length ? 7000 : 4500);
+  hoRender();
 }
 function hoToggle(id, on){ if(on) hoSel.add(id); else hoSel.delete(id); hoRender(); }
 function hoSelectAll(gi, status){
-  const list = hoGroups[gi].apts.filter(a => a.status === status);
+  const list = hoGroups[gi].apts.filter(a => a.status === status && (status !== 'Pending' || a.ready));
   const allOn = list.every(a => hoSel.has(a.id));
   for(const a of list){ if(allOn) hoSel.delete(a.id); else hoSel.add(a.id); }
   hoRender();
@@ -1993,6 +2047,7 @@ function hoSelectAll(gi, status){
 async function hoSetDate(id, iso){
   const a = hoGroups.flatMap(g => g.apts).find(x => x.id === id);
   if(!a || !iso) return;
+  if(a.status === 'Pending'){ a.date = iso; return; }   // not approved yet: the date is saved together with the approval
   try{ await setAptColumns(id, {[HO_COL.date]: {date: iso}}); a.date = iso; toast('Handover date saved.'); }
   catch(e){ toast('Could not save the date: ' + e.message, 6000); }
 }
