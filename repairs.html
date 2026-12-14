@@ -257,13 +257,13 @@
     <div class="screen-pad">
       <div class="export-row" id="resolve-form-summary" style="cursor:default;"></div>
 
-      <label>Proof photo (required)</label>
+      <label>Proof photo (photo or text is required)</label>
       <input type="file" accept="image/*" capture="environment" id="resolve-photo-input" style="display:none;" onchange="handleResolvePhoto(this)">
       <button type="button" class="photo-btn" id="resolve-photo-btn" onclick="document.getElementById('resolve-photo-input').click()">📷 Add proof-of-fix photo</button>
       <div class="photo-preview" id="resolve-photo-preview" style="display:none;"></div>
 
-      <label>What was done (optional)</label>
-      <textarea id="resolve-notes" placeholder="Add a note if you like — a photo alone is enough"></textarea>
+      <label>What was done (required if there is no photo)</label>
+      <textarea id="resolve-notes" placeholder="Describe what was done — text alone is enough when there is no photo"></textarea>
 
       <label>Your name</label>
       <input type="text" id="resolver-name" placeholder="Full name" oninput="saveResolverName()">
@@ -512,7 +512,7 @@
 const MONDAY_TOKEN = "eyJhbGciOiJIUzI1NiJ9.eyJ0aWQiOjYzODAzNTMwOSwiYWFpIjoxMSwidWlkIjo2OTQ3MzQxMCwiaWFkIjoiMjAyNi0wMy0yNlQwOTozMDoyNC4wMDBaIiwicGVyIjoibWU6d3JpdGUiLCJhY3RpZCI6MjQyNDkyOTMsInJnbiI6ImV1YzEifQ.lRfb3yhcBlKPl1sz71YP8M39uIwl_103FQwW5-fhE60";
 const MONDAY_FILE_RELAY = 'https://little-poetry-f71b.tomerg1992.workers.dev/';
 const WORKER_INSPECTION_SUBMIT_URL = 'https://little-poetry-f71b.tomerg1992.workers.dev/inspection-submit';
-const APP_VERSION = "2026-12-09.6";
+const APP_VERSION = "2026-12-14.1";
 
 const BOARD_REPAIRS = 5103597278;
 const BOARD_PROJECTS = 1667314838;
@@ -1300,7 +1300,7 @@ async function submitResolution(){
   const notes = document.getElementById('resolve-notes').value.trim();
   const resolverName = document.getElementById('resolver-name').value.trim();
   if(!resolverName){ err.textContent = 'Enter your name.'; return; }
-  if(!resolvePhotoFile){ err.textContent = 'A proof-of-fix photo is required.'; return; }
+  if(!resolvePhotoFile && !notes){ err.textContent = 'Add a proof-of-fix photo, or write what was done.'; return; }
   err.textContent = '';
   saveResolverName();
 
@@ -1324,7 +1324,7 @@ async function submitResolution(){
     const uploadQuery = `mutation ($file: File!, $item_id: ID!, $column_id: String!) {
       add_file_to_column (item_id: $item_id, column_id: $column_id, file: $file) { id }
     }`;
-    await mondayFileUpload(uploadQuery, resolvingItem.id, REPAIR_COL.resolutionPhoto, resolvePhotoFile);
+    if(resolvePhotoFile) await mondayFileUpload(uploadQuery, resolvingItem.id, REPAIR_COL.resolutionPhoto, resolvePhotoFile);
 
     const moveMutation = `mutation($itemId:ID!, $groupId:String!){
       move_item_to_group(item_id:$itemId, group_id:$groupId){ id }
