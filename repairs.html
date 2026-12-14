@@ -512,7 +512,7 @@
 const MONDAY_TOKEN = "eyJhbGciOiJIUzI1NiJ9.eyJ0aWQiOjYzODAzNTMwOSwiYWFpIjoxMSwidWlkIjo2OTQ3MzQxMCwiaWFkIjoiMjAyNi0wMy0yNlQwOTozMDoyNC4wMDBaIiwicGVyIjoibWU6d3JpdGUiLCJhY3RpZCI6MjQyNDkyOTMsInJnbiI6ImV1YzEifQ.lRfb3yhcBlKPl1sz71YP8M39uIwl_103FQwW5-fhE60";
 const MONDAY_FILE_RELAY = 'https://little-poetry-f71b.tomerg1992.workers.dev/';
 const WORKER_INSPECTION_SUBMIT_URL = 'https://little-poetry-f71b.tomerg1992.workers.dev/inspection-submit';
-const APP_VERSION = "2026-12-14.1";
+const APP_VERSION = "2026-12-14.2";
 
 const BOARD_REPAIRS = 5103597278;
 const BOARD_PROJECTS = 1667314838;
@@ -2327,7 +2327,9 @@ async function buildHandoverPdf(d){
   y -= 4;
 
   // ---- statement ----
-  const stmt = `All ${apts.length} apartment${apts.length===1?'':'s'} listed below were inspected, every applicable checklist item is approved, and there are no open repairs.`;
+  const stmt = apts.length === 1
+    ? 'The apartment listed below was inspected, every applicable checklist item is approved, and there are no open repairs.'
+    : `All ${apts.length} apartments listed below were inspected, every applicable checklist item is approved, and there are no open repairs.`;
   const stmtLines = await wrapAny(stmt, 10, W - 2*M - 20);
   const boxH = stmtLines.length * 13 + 14;
   page.drawRectangle({x: M, y: y - boxH + 4, width: W - 2*M, height: boxH, color: rgb(0.93,0.98,0.95), borderColor: green, borderWidth: 1});
@@ -2360,7 +2362,7 @@ async function buildHandoverPdf(d){
     page.drawText('APARTMENT', {x: cx[0], y: y - 11, size: 8, font: bold, color: gray});
     page.drawText('HANDOVER DATE', {x: cx[1], y: y - 11, size: 8, font: bold, color: gray});
     page.drawText('LAST INSPECTION', {x: cx[2], y: y - 11, size: 8, font: bold, color: gray});
-    const r = 'ITEMS APPROVED'; page.drawText(r, {x: cx[3] - bold.widthOfTextAtSize(r, 8), y: y - 11, size: 8, font: bold, color: gray});
+    const r = 'CHECKLIST ITEMS'; page.drawText(r, {x: cx[3] - bold.widthOfTextAtSize(r, 8), y: y - 11, size: 8, font: bold, color: gray});
     y -= 22;
   };
   head();
@@ -2372,53 +2374,19 @@ async function buildHandoverPdf(d){
       y -= 17; lastB = a.buildingName;
     }
     const rows = a.snap.rows, total = rows.length, na = rows.filter(r => r.status === 'na');
-    const naLines = na.length ? await wrapAny('N/A: ' + na.map(r => r.section.replace(/^\d+\.\s*/, '') + ' - ' + r.text).join('; '), 8, W - 2*M - 24) : [];
+    const naLines = [];   // the N/A items are not spelled out: only their count is shown
     const h = 16 + naLines.length * 10 + 3;
     if(y - h < M + FOOT){ startPage(); head(); }
     await T(page, blds.length > 1 ? a.unit : a.unit, cx[0], y - 10, {size: 10.5, bold: true, maxW: 200});
     page.drawText(fmtDate(a.date), {x: cx[1], y: y - 10, size: 10, font: reg, color: ink});
     page.drawText(fmtDate(a.snap.date) || '-', {x: cx[2], y: y - 10, size: 10, font: reg, color: ink});
-    const cnt = `${total - na.length} of ${total}`; page.drawText(cnt, {x: cx[3] - reg.widthOfTextAtSize(cnt, 10), y: y - 10, size: 10, font: reg, color: ink});
+    const cnt = `${total - na.length} approved` + (na.length ? `, ${na.length} N/A` : ''); page.drawText(cnt, {x: cx[3] - reg.widthOfTextAtSize(cnt, 9.5), y: y - 10, size: 9.5, font: reg, color: ink});
     let ly = y - 20;
     for(const l of naLines){ page.drawText(l, {x: M + 14, y: ly, size: 8, font: reg, color: gray}); ly -= 10; }
     y -= h;
     page.drawLine({start:{x:M,y:y+1}, end:{x:W-M,y:y+1}, thickness: 0.4, color: rgb(0.85,0.83,0.78)});
   }
   y -= 16;
-
-  // ---- checklist (once) ----
-  const seen = new Set(), order = [];
-  for(const a of [...apts].sort((p, q) => q.snap.rows.length - p.snap.rows.length)){
-    for(const r of a.snap.rows){ const k = r.section + '|' + r.text; if(!seen.has(k)){ seen.add(k); order.push(r); } }
-  }
-  const sections = [];
-  for(const r of order){
-    let s = sections.find(x => x.name === r.section);
-    if(!s){ s = {name: r.section, rows: []}; sections.push(s); }
-    s.rows.push(r);
-  }
-  need(50);
-  page.drawText('Checklist approved in every apartment above', {x: M, y, size: 13, font: bold, color: navy});
-  y -= 20;
-  const textW = W - 2*M - 34;
-  for(const sec of sections){
-    need(24 + 20);
-    page.drawRectangle({x: M, y: y - 17, width: W - 2*M, height: 18, color: rgb(0.95,0.93,0.88)});
-    page.drawText(sec.name, {x: M + 8, y: y - 12, size: 10.5, font: bold, color: navy});
-    y -= 26;
-    for(const r of sec.rows){
-      const lines = await wrapAny(r.text, 9.5, textW);
-      const h = lines.length * 12 + 5;
-      need(h);
-      page.drawRectangle({x: M + 6, y: y - 10, width: 11, height: 11, borderColor: green, borderWidth: 1});
-      page.drawLine({start:{x:M+8.2,y:y-5.2}, end:{x:M+10.8,y:y-8.2}, thickness: 1.6, color: green});
-      page.drawLine({start:{x:M+10.8,y:y-8.2}, end:{x:M+15.6,y:y-1.8}, thickness: 1.6, color: green});
-      let ly = y - 8.5;
-      for(const l of lines){ page.drawText(l, {x: M + 28, y: ly, size: 9.5, font: reg, color: ink}); ly -= 12; }
-      y -= h;
-    }
-    y -= 6;
-  }
 
   // ---- signatures ----
   const sigH = 175;
