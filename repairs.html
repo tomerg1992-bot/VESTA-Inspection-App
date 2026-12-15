@@ -525,7 +525,7 @@
 const MONDAY_TOKEN = "eyJhbGciOiJIUzI1NiJ9.eyJ0aWQiOjYzODAzNTMwOSwiYWFpIjoxMSwidWlkIjo2OTQ3MzQxMCwiaWFkIjoiMjAyNi0wMy0yNlQwOTozMDoyNC4wMDBaIiwicGVyIjoibWU6d3JpdGUiLCJhY3RpZCI6MjQyNDkyOTMsInJnbiI6ImV1YzEifQ.lRfb3yhcBlKPl1sz71YP8M39uIwl_103FQwW5-fhE60";
 const MONDAY_FILE_RELAY = 'https://little-poetry-f71b.tomerg1992.workers.dev/';
 const WORKER_INSPECTION_SUBMIT_URL = 'https://little-poetry-f71b.tomerg1992.workers.dev/inspection-submit';
-const APP_VERSION = "2026-12-15.1";
+const APP_VERSION = "2026-12-15.2";
 
 const BOARD_REPAIRS = 5103597278;
 const BOARD_PROJECTS = 1667314838;
@@ -2047,7 +2047,7 @@ async function openHandover(){
         cursor = page.cursor;
       }while(cursor);
       return out;
-    })(), fetchInspectedUnapproved(), openTicketApartments().catch(() => null)]);
+    })(), Promise.resolve([]), openTicketApartments().catch(() => null)]);
     // Inspected but not approved: "ready" when nothing is left open (no unchecked items, no open tickets).
     // Old snapshots keep listing repairs that were fixed later through Resolve, so open tickets on Monday decide.
     for(const it of pendingRaw){
@@ -2091,19 +2091,16 @@ function hoAptRows(list, mode){
 }
 function hoRender(){
   const body = document.getElementById('ho-body');
-  const pendAll = hoGroups.flatMap(g => g.apts).filter(a => a.status === 'Pending');
-  const blocked = pendAll.filter(a => !a.ready);
-  const shown = hoGroups.map((g, gi) => ({g, gi})).filter(({g}) => g.apts.some(a => a.status !== 'Pending' || a.ready));
-  const blockedHtml = blocked.length ? `<details class="ho-card"><summary style="font-weight:800;cursor:pointer;">Inspected, not ready yet (${blocked.length})</summary>
-      <p class="sub" style="margin:8px 0;font-size:12.5px;">These were inspected but still have open issues. Close them from “Resolve an Open Issue” (or re-inspect) and they will move up to “waiting for your approval”.</p>` +
-      [...new Set(blocked.map(a => a.buildingName))].sort(natCmp).map(b => `<div class="ho-bld">${escapeHtml(b)}</div><div style="font-size:13px;line-height:1.6;">${blocked.filter(a => a.buildingName === b).sort((p, q) => natCmp(p.unit, q.unit)).map(a => `<b>${escapeHtml(a.unit)}</b> <span style="color:var(--gray)">(${escapeHtml(a.reason)})</span>`).join(' · ')}</div>`).join('') + `</details>` : '';
+  // Only approved apartments are shown here (approval happens in the inspection / Resolve screens).
+  const shown = hoGroups.map((g, gi) => ({g, gi})).filter(({g}) => g.apts.some(a => a.status !== 'Pending'));
+  const blockedHtml = '';
   if(!shown.length){
-    body.innerHTML = '<p class="sub">No apartments are waiting for a handover report. When an inspected apartment has no open issues left, it appears here for your approval.</p>' + blockedHtml;
+    body.innerHTML = '<p class="sub">No apartments have been approved for handover yet. Approve an apartment from its inspection screen, or from “Resolve an Open Issue” once it has no open issues left, and it will appear here under its project.</p>';
     return;
   }
   body.innerHTML = shown.map(({g, gi}) => {
     const ready = g.apts.filter(a => a.status === 'Approved'), sent = g.apts.filter(a => a.status === 'Sent');
-    const pend = g.apts.filter(a => a.status === 'Pending' && a.ready), npd = pend.filter(a => hoSel.has(a.id)).length;
+    const pend = [], npd = 0;
     const nr = ready.filter(a => hoSel.has(a.id)).length, ns = sent.filter(a => hoSel.has(a.id)).length;
     const who = g.contractors.length ? g.contractors.map(c => c.name).join(' / ') : 'No contractor linked';
     const mails = g.contractors.map(c => c.email).filter(Boolean).join(', ');
